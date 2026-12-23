@@ -143,6 +143,11 @@ public final class CheckSuite {
             st.attacks.add(now);
             s.combat().noteCombat(now);
             int cps = st.attacks.within(now, 1000);
+            // 穿墙攻击：服务端独立视线判定被方块阻挡，且不是贴身（贴身仍可能合法）
+            if (o.blocked && o.targetDist > 1.5) {
+                add(out, st, now, "Reach", Verdict.HARD,
+                        "穿墙攻击 距离=" + fmt(o.targetDist) + " 视线被阻挡", HARD_GAP_MS);
+            }
             if (o.targetDist > REACH_HARD * tight) {
                 add(out, st, now, "Reach", Verdict.HARD, "距离=" + fmt(o.targetDist), HARD_GAP_MS);
             } else if (o.targetDist > REACH_SOFT * tight) {
@@ -188,6 +193,10 @@ public final class CheckSuite {
                 add(out, st, now, "FastBreak", Verdict.HARD, "挖掘频率=" + st.digs.within(now, 1000), HARD_GAP_MS);
             }
         } else if (o.kind == Observation.Kind.DIG_FINISH) {
+            // 穿墙破坏：服务端视线被阻挡
+            if (o.blocked) {
+                add(out, st, now, "FastBreak", Verdict.SOFT, "穿墙破坏（视线被阻挡）", SOFT_GAP_MS);
+            }
             // 主线程 BlockBreakEvent 也会送 DIG_FINISH：按真实破坏频率判 Nuker
             st.digs.add(now);
             int dr = st.digs.within(now, 1000);
@@ -208,6 +217,10 @@ public final class CheckSuite {
         // 7. 放置（Scaffold）
         if (o.kind == Observation.Kind.PLACE) {
             st.places.add(now);
+            // 穿墙放置：服务端视线被阻挡
+            if (o.blocked) {
+                add(out, st, now, "Scaffold", Verdict.SOFT, "穿墙放置（视线被阻挡）", SOFT_GAP_MS);
+            }
             int rate = st.places.within(now, 1000);
             if (rate > PLACE_HARD) add(out, st, now, "Scaffold", Verdict.HARD, "放置/s=" + rate, HARD_GAP_MS);
             else if (rate > PLACE_SOFT * tight && st.airTicks > 2) {
