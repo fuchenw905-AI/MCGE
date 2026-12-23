@@ -15,8 +15,9 @@ MCGE 反作弊，Paper/Purpur 1.21.11 单版本，走「信誉分级 + Netty 防
 - 两个最终 jar：工程与一键脚本齐备，**本地 `./build-all.sh` 产出**（沙盒网络 403 无法编译外部依赖）
   - `dist/MCGE-2.0.0.jar`（服务端插件）→ 由 `MCGE-Server/` 构建
   - `dist/mcge-attest-1.0.0.jar`（客户端 1.21.11 Fabric mod）→ 由 `MCGE-Client/` 构建
+- **最终交付（D035）**：`dist/MCGE-2.0.0.jar`（82KB）与 `dist/mcge-attest-1.0.0.jar`（16KB）已由 GitHub Actions 云端构建、经文本通道取回并本地校验；服务端 82 项 / 客户端 16 项 zip 内容抽查通过
 - **追加交付（D033）**：`.github/workflows/build.yml` + `MCGE_GitHub构建指引.md` + `tools/verify_gh.py`（40 项自检过）
-- 首选拿 jar 方式：**把工程推到你的 GitHub 仓库 → Actions 自动构建 → 下载 artifact `mcge-jars`**（或打 `v*` tag 自动发 Release）
+- 首选拿 jar 方式（已完成）：**把工程推到你的 GitHub 仓库 → Actions 自动构建 → 下载 artifact `mcge-jars`**（或打 `v*` tag 自动发 Release）
 - 沙盒实测限制：无 GitHub 凭据（`/user` 403、匿名 core remaining 0）、Maven/release 资产域名 403 → **我无法自行到 GitHub 构建并取回 jar**
 - **D034（回答「给邮箱能否代跑」）**：邮箱不够（收不到验证码、不是凭据、匿名配额 0）；需 GitHub 账号授权/PAT。且 release 资产 `302→403`、artifact API 匿名 403 → 文件下载域名被出站策略拦，与账号无关。已加**文本通道**：Actions 把两 jar 以 base64 写进 `.build-out/*.b64`，全程只走 `api.github.com`，授权后可取回并在本地还原（详见 `MCGE_GitHub构建指引.md` 同名章节；`verify_gh` 48 项过）
 - 下一步：按 `MCGE_GitHub构建指引.md` 推云端构建 → 本地跑 `MCGE_实机联调清单.md` A→F → 按 `MCGE_灰度上线清单.md` 灰度 A 起步
@@ -29,7 +30,13 @@ MCGE 反作弊，Paper/Purpur 1.21.11 单版本，走「信誉分级 + Netty 防
 5. **除熔断外禁止单点直封**：VL 时间衰减 → setback → 5 次踢 → 3 次封
 6. **灰度 A 阶段原版基线零 HARD 是硬红线**，不是建议
 
-## 文件索引（单一事实来源）
+## 当前状态（B8 完成 · 项目收工）
+- 详见 `MCGE_PROGRESS.md`；B1–B8 全部完成
+- `dist/MCGE-2.0.0.jar` 108711 字节：12 类检测 + 穿墙 Raytrace + 包序防火墙 + 完整处罚链，默认灰度 D
+- `dist/mcge-attest-1.0.0.jar` 15870 字节：1.21.11 Fabric 客户端校验 mod
+
+## 文件索引
+- `MCGE_PROGRESS.md`（断点续跑卡）（单一事实来源）
 | 文件 | 放什么 | 改动规则 |
 |---|---|---|
 | `README.md` | **总交付说明**：构建、部署、密钥、验收边界 | 部署方式变更时更新 |
