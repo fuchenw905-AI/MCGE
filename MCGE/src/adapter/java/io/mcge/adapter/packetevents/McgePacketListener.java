@@ -3,6 +3,7 @@ package io.mcge.adapter.packetevents;
 import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.wrapper.play.client.*;
 import io.mcge.check.CheckSink;
@@ -96,8 +97,8 @@ public final class McgePacketListener implements PacketListener {
         // ---- 信誉应答通道 ----
         if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
             WrapperPlayClientPluginMessage w = new WrapperPlayClientPluginMessage(event);
+            byte[] data = w.getData();
             if (ATTEST_CHANNEL.equals(w.getChannelName())) {
-                byte[] data = w.getData();
                 stats.attestBytes.addAndGet(data.length);
                 try {
                     AttestationResponse r = AttestationCodec.decodeResponse(data);
