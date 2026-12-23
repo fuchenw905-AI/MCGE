@@ -79,3 +79,13 @@ Fabric 客户端的 `canSend()` 依赖服务端声明通道。服务端插件在
 
 追加 `MCGE_DECISIONS.md` 新条目（只增不改）→ 更新 `MCGE_BOOT.md` 状态 →
 同步 `MCGE_SPEC.md` → 术语/红线变化才动 `MCGE_GLOSSARY.md`。
+
+---
+
+## G. B8 补强项（云端已编译通过，实机只需观察）
+- **穿墙攻击**：`EntityDamageByEntityEvent` → `Player.hasLineOfSight(Entity)`，视线被阻且距离 >1.5 → `Reach` HARD
+- **穿墙交互**：`rayTraceBlocks` 从眼位到方块中心，先命中别的方块 → `FastBreak`/`Scaffold` SOFT（保守，避免自遮挡误报；贴身 ≤1.5 不判）
+- **异常包序**：`PacketOrderGuard` 检查 PlayerDigging / PlayerBlockPlacement 的 sequence 单调性，重放/倒退/>64 跳变直接丢包，进 `/mcge status` 的「包序异常」计数，不进处罚链
+- **PPS 熔断连接级压制评估**：当前为 5 秒窗口内 `setCancelled(true)` 丢弃全部入站包，等价于服务端不执行任何客户端动作，已达成"压制"目标。未调用 PE 的关闭连接类未核验 API，避免断连后无法采集证据；如需硬断连，可在实机核验 `User.closeConnection()` 签名后补，风险是丢掉案件证据链。
+- **待观察**：`/mcge status` 的「包序异常」若对原版客户端持续非零，说明序列跨包型共享假设不成立，需把守卫改成按包型分别计数。
+
