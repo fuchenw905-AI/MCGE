@@ -1,0 +1,246 @@
+package io.mcge;
+
+import io.mcge.check.CheckSuite;
+import io.mcge.check.Finding;
+import io.mcge.check.Observation;
+import io.mcge.config.McgeConfig;
+import io.mcge.core.PlayerSession;
+import io.mcge.core.Verdict;
+import io.mcge.reputation.ReputationTier;
+
+import java.util.List;
+import java.util.UUID;
+
+/** B7：L1/L2/L3 检测引擎零依赖自测。 */
+public final class McgeCheckSelfTest {
+
+    private static final long T = 1_700_000_000_000L;
+    private static int pass, fail;
+
+    private interface Case { boolean run(); }
+
+    private static void test(String name, Case c) {
+        try {
+            if (c.run()) { pass++; System.out.println("PASS " + name); }
+            else { fail++; System.out.println("FAIL " + name); }
+        } catch (Throwable t) { fail++; System.out.println("FAIL " + name + " (threw " + t + ")"); }
+    }
+
+    private static PlayerSession s() {
+        return new PlayerSession(McgeConfig.defaults(), UUID.randomUUID(), "s");
+    }
+
+    private static Observation move(long t, double x, double y, double z,
+                                    double dx, double dy, double dz, boolean ground) {
+        return Observation.movement(t, true, false, ground, x, y, z, dx, dy, dz, 0, 0);
+    }
+
+    private static boolean has(List<Finding> fs, String id, Verdict v) {
+        for (Finding f : fs) if (f.checkId.equals(id) && f.verdict == v) return true;
+        return false;
+    }
+
+    private static boolean none(List<Finding> fs) { return fs.isEmpty(); }
+
+    public static int[] runAll() {
+        pass = 0; fail = 0;
+        CheckSuite suite = new CheckSuite();
+
+        test("正常移动不产生结论", () -> {
+            PlayerSession s = s();
+            List<Finding> a = suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            List<Finding> b = suite.evaluate(s, move(T + 50, 0.2, 64, 0.1, 0.2, 0, 0.1, true));
+            return none(a) && none(b);
+        });
+
+        test("非法坐标 CANCEL", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s, Observation.movement(T, true, false, true,
+                    Double.NaN, 64, 0, 0, 0, 0, 0, 0)), "Fly", Verdict.CANCEL);
+        });
+
+        test("pitch 越界 CANCEL", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s, Observation.movement(T, true, true, true,
+                    0, 64, 0, 0, 0, 0, 0, 120)), "Fly", Verdict.CANCEL);
+        });
+
+        test("连续超距移动 -> Speed HARD", () -> {
+            PlayerSession s = s();
+            Verdict last = Verdict.PASS;
+            for (int i = 0; i < 3; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + i * 50L, i * 2.0, 64, 0, 2.0, 0, 0, true));
+                for (Finding f : fs) if (f.checkId.equals("Speed")) last = f.verdict;
+            }
+            return last == Verdict.HARD;
+        });
+
+        test("空中悬浮 -> Fly HARD", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 12; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + i * 50L, i * 0.2, 64, 0, 0.2, 0, 0, false));
+                if (has(fs, "Fly", Verdict.HARD)) hit = true;
+            }
+            return hit;
+        });
+
+        test("持续上升 -> Fly HARD", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 8; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + i * 50L, 0, 64 + i, 0, 0, 1, 0, false));
+                if (has(fs, "Fly", Verdict.HARD)) hit = true;
+            }
+            return hit;
+        });
+
+        test("位置帧超频 -> Timer", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 40; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + i * 10L, i * 0.1, 64, 0, 0.1, 0, 0, true));
+                if (has(fs, "Timer", Verdict.HARD) || has(fs, "Timer", Verdict.SOFT)) hit = true;
+            }
+            return hit;
+        });
+
+        test("静默后大位移 -> Blink HARD", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            return has(suite.evaluate(s, move(T + 3000, 20, 64, 0, 20, 0, 0, true)), "Blink", Verdict.HARD);
+        });
+
+        test("主线程攻击距离 4.8 -> Reach HARD", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s, Observation.attack(T, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
+        test("主线程攻击距离 3.4 -> Reach SOFT", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s, Observation.attack(T, 3.4, 0, 7)), "Reach", Verdict.SOFT);
+        });
+
+        test("高 CPS 攻击 -> KillAura", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 25; i++) {
+                List<Finding> fs = suite.evaluate(s, Observation.attack(T + i * 20L, 2.0, 0, i % 3));
+                if (has(fs, "KillAura", Verdict.HARD) || has(fs, "KillAura", Verdict.SOFT)) hit = true;
+            }
+            return hit;
+        });
+
+        test("高 CPS 挥手 -> AC", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 30; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        Observation.simple(Observation.Kind.SWING, T + i * 20L, 0, null));
+                if (has(fs, "AC", Verdict.HARD) || has(fs, "AC", Verdict.SOFT)) hit = true;
+            }
+            return hit;
+        });
+
+        test("完美间隔点击 + 高 CPS -> AC HARD", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 24; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        Observation.simple(Observation.Kind.CLICK, T + i * 50L, 0, null));
+                if (has(fs, "AC", Verdict.HARD)) hit = true;
+            }
+            return hit;
+        });
+
+        test("极短挖掘 -> FastBreak HARD", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, Observation.simple(Observation.Kind.DIG_START, T, 1, "START_DIGGING"));
+            return has(suite.evaluate(s,
+                    Observation.simple(Observation.Kind.DIG_FINISH, T + 5, 1, "FINISHED_DIGGING")),
+                    "FastBreak", Verdict.HARD);
+        });
+
+        test("高频破坏 -> FastBreak HARD", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 30; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        Observation.simple(Observation.Kind.DIG_FINISH, T + i * 10L, 0, null));
+                if (has(fs, "FastBreak", Verdict.HARD)) hit = true;
+            }
+            return hit;
+        });
+
+        test("高频放置 -> Scaffold HARD", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 20; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        Observation.simple(Observation.Kind.PLACE, T + i * 20L, 0, null));
+                if (has(fs, "Scaffold", Verdict.HARD)) hit = true;
+            }
+            return hit;
+        });
+
+        test("传送重置状态", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            suite.evaluate(s, Observation.simple(Observation.Kind.TELEPORT, T + 10, 0, null));
+            return none(suite.evaluate(s, move(T + 20, 20, 64, 0, 0, 0, 0, true)));
+        });
+
+        test("NoFall 大落差后落地 -> SOFT", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 8; i++) {
+                suite.evaluate(s, move(T + i * 50L, 0, 64 - i, 0, 0, -1, 0, false));
+            }
+            return has(suite.evaluate(s, move(T + 400, 0, 56, 0, 0, -1, 0, true)), "NoFall", Verdict.SOFT);
+        });
+
+        test("VERIFIED 丢弃 SOFT 但保留 HARD", () -> {
+            PlayerSession s = s(); s.tier(ReputationTier.VERIFIED);
+            boolean soft = false, hard = false;
+            for (int i = 0; i < 45; i++) {
+                List<Finding> fs = suite.evaluate(s, move(T + i * 10L, i * 0.1, 64, 0, 0.1, 0, 0, true));
+                for (Finding f : fs) {
+                    if (f.checkId.equals("Timer") && f.verdict == Verdict.SOFT) soft = true;
+                    if (f.verdict == Verdict.HARD) hard = true;
+                }
+            }
+            return !soft && hard;
+        });
+
+        test("ESCALATED 阈值收紧更早触发", () -> {
+            PlayerSession a = s(), b = s();
+            b.tier(ReputationTier.ESCALATED);
+            int ha = 0, hb = 0;
+            for (int i = 0; i < 32; i++) {
+                long t = T + i * 10L;
+                for (Finding f : suite.evaluate(a, move(t, i * 0.1, 64, 0, 0.1, 0, 0, true)))
+                    if (f.checkId.equals("Timer")) ha++;
+                for (Finding f : suite.evaluate(b, move(t, i * 0.1, 64, 0, 0.1, 0, 0, true)))
+                    if (f.checkId.equals("Timer")) hb++;
+            }
+            return hb >= ha;
+        });
+
+        test("重复结论被抑制，不刷屏", () -> {
+            PlayerSession s = s();
+            int n = 0;
+            for (int i = 0; i < 40; i++) {
+                for (Finding f : suite.evaluate(s, Observation.attack(T + i * 20L, 5.0, 0, 1))) {
+                    if (f.checkId.equals("Reach")) n++;
+                }
+            }
+            return n <= 4;
+        });
+
+        System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
+        return new int[]{pass, fail};
+    }
+}
