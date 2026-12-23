@@ -70,12 +70,14 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver {
         registry.remove(uuid, user);
     }
 
-    /** /report 入口：冷却/去重/权重通过后撤销信誉，走最高检测（D015）。 */
-    public boolean report(UUID reporter, UUID target, int weight) {
-        if (!reportScheduler.accept(reporter, target, weight, now())) return false;
-        PlayerSession s = registry.byUuid(target);
-        if (s != null) attestation.escalate(s, EscalationCause.REPORT);
-        return true;
+    /** /report 入口：冷却/去重/权重通过后撤销信誉，走最高检测（D015）；返回精确决策供命令层提示。 */
+    public DefaultReportScheduler.Decision report(UUID reporter, UUID target, int weight) {
+        DefaultReportScheduler.Decision d = reportScheduler.evaluate(reporter, target, weight, now());
+        if (d.accepted()) {
+            PlayerSession s = registry.byUuid(target);
+            if (s != null) attestation.escalate(s, EscalationCause.REPORT);
+        }
+        return d;
     }
 
     /** 任意 check 的判决入口；SOFT 不进踢计数，HARD 走处罚链。 */
