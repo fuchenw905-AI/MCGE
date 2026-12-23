@@ -53,6 +53,9 @@
 - 答错 / 超时 / 被拦 = 视同没装 = STANDARD，链路天然闭合
 - ESCALATED 时服务端可额外拉一路遥测
 
+### B8 实装状态（D038/D039）
+适配层已在 GitHub Actions 云端**真实编译通过**（`compileJava` 对 PE 2.11.0 / paper-api 1.21.11 全绿），不再是"沙盒未编译"状态。
+
 ## 4. 核心检测模型
 - **事务时钟**：Ping/Pong 测 RTT + `ClientTickEnd` 定 tick 边界；RTT 只用于排除网络抖动、判定 setback 窗口；事务低频常开 + 可疑窗口加密
 - **两帧权威状态机**：累积状态快照（四种 MovePlayer 子类 `Pos`/`PosRot`/`Rot`/`StatusOnly` 只是增量写入），服务器按原版物理算「这一帧应该是什么」再比对
@@ -111,6 +114,15 @@
 | 第一版 | 信誉层 + L0 Netty 防火墙（顺带解决日志膨胀与压制力） |
 | 第二版 | L2 运动预测 / Raytrace（工程量最大但最值） |
 | 第三版 | L3 统计层（AC、KillAura 转头分布、行为启发式） |
+
+### 4.1 检测清单（B8，12 类受控展示名）
+`CheckSuite` 纯数学 + `CheckState` 每玩家滑窗；网络层 `Observation` 与主线程 Bukkit 事件双路输入。
+Fly / Speed / NoFall / Reach（真实距离 + 穿墙攻击）/ KillAura（CPS + 多目标切换 + 转头分布）/ AC（CPS + 间隔方差联合判据）/ Timer / Blink / Scaffold（含穿墙放置）/ FastBreak（含 Nuker、穿墙破坏）/ NoSlow / Jesus。
+判据抑制：SOFT 4s、HARD 1.5s，且**按判决级别分开记账**（否则 SOFT 会挡住后续升级的 HARD）。
+信誉调度：VERIFIED 丢弃 SOFT 降采样；ESCALATED 全量 + 阈值 ×0.82 + 帧历史 120。
+
+### 4.2 协议级防火墙补充
+`PacketOrderGuard` 校验 PlayerDigging / PlayerBlockPlacement 的 sequence 单调性，重放/倒退/超 64 跳变直接丢包（不进处罚链）。PPS 熔断为 5 秒窗口内丢弃全部入站包的连接级压制。
 
 ## 9. 下一步待办
 **B1–B6 全部完成**，总交付说明见 `README.md`。
