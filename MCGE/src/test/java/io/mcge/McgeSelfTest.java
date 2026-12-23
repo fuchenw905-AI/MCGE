@@ -82,7 +82,9 @@ public final class McgeSelfTest {
         int[] b3 = McgeFirewallSelfTest.runAll();
         int[] b4 = McgeVerdictSelfTest.runAll();
         int[] b5 = McgeCrossCheck.runAll();
-        pass += b3[0] + b4[0] + b5[0]; fail += b3[1] + b4[1] + b5[1];
+        int[] b7 = McgeCheckSelfTest.runAll();
+        pass += b3[0] + b4[0] + b5[0] + b7[0];
+        fail += b3[1] + b4[1] + b5[1] + b7[1];
 
         System.out.println("== 合计: " + pass + " passed, " + fail + " failed ==");
         if (fail > 0) throw new AssertionError(fail + " self tests failed");
