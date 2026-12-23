@@ -9,6 +9,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.logging.Level;
+
 /**
  * MCGE 服务端插件入口。
  *
@@ -34,33 +36,48 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         adapter = new PacketEventsAdapter(listener);
     }
 
+    /** Paper 按加载顺序 enable 插件，依赖插件可能晚于本插件就绪；延迟重试而不是立刻停用。 */
+    private static final int MAX_REGISTER_RETRY = 20;
+
     @Override
     public void onEnable() {
-        if (!Bukkit.getPluginManager().isPluginEnabled("PacketEvents")) {
-            getLogger().severe("[MCGE] 缺少 PacketEvents 2.11.0 Spigot 版，插件停用");
+        tryRegister(0);
+    }
+
+    private void tryRegister(int attempt) {
+        if (Bukkit.getPluginManager().isPluginEnabled("packetevents")) {
+            try {
+                // 注册 PE 监听器（NORMAL 优先级，已核验）
+                adapter.register();
+                adapter.configureSettings();
+
+                McgeCommand command = new McgeCommand(this, dispatch);
+                // JavaPlugin#getCommand(String) 才是插件自身命令的取法；
+                // getPluginCommand 属于 Server/Bukkit，不在 JavaPlugin 上（Paper 1.21.11 编译实测）。
+                org.bukkit.command.PluginCommand mcge = getCommand("mcge");
+                org.bukkit.command.PluginCommand report = getCommand("report");
+                if (mcge != null) mcge.setExecutor(command);
+                if (report != null) report.setExecutor(command);
+                Bukkit.getPluginManager().registerEvents(this, this);
+
+                // 每秒 tick：ESCALATED 冷却 / 举报去重清理
+                Bukkit.getScheduler().runTaskTimer(this, dispatch::tick, 20L, 20L);
+
+                getLogger().info("[MCGE] 2.0.0 已启用 / 灰度=" + dispatch.chain().stage()
+                        + " / 通道=" + cfg.attest().channel()
+                        + " / 协议=" + cfg.attest().protocolVersion());
+            } catch (Throwable t) {
+                getLogger().log(Level.SEVERE, "[MCGE] 注册 PacketEvents 监听器失败，插件停用", t);
+                Bukkit.getPluginManager().disablePlugin(this);
+            }
+            return;
+        }
+        if (attempt >= MAX_REGISTER_RETRY) {
+            getLogger().severe("[MCGE] PacketEvents 2.11.0 Spigot 未启用，插件停用");
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
-
-        // 注册 PE 监听器（NORMAL 优先级，已核验）
-        adapter.register();
-        adapter.configureSettings();
-
-        McgeCommand command = new McgeCommand(this, dispatch);
-        // JavaPlugin#getCommand(String) 才是插件自身命令的取法；
-        // getPluginCommand 属于 Server/Bukkit，不在 JavaPlugin 上（Paper 1.21.11 编译实测）。
-        org.bukkit.command.PluginCommand mcge = getCommand("mcge");
-        org.bukkit.command.PluginCommand report = getCommand("report");
-        if (mcge != null) mcge.setExecutor(command);
-        if (report != null) report.setExecutor(command);
-        Bukkit.getPluginManager().registerEvents(this, this);
-
-        // 每秒 tick：ESCALATED 冷却 / 举报去重清理
-        Bukkit.getScheduler().runTaskTimer(this, dispatch::tick, 20L, 20L);
-
-        getLogger().info("[MCGE] 2.0.0 已启用 / 灰度=" + dispatch.chain().stage()
-                + " / 通道=" + cfg.attest().channel()
-                + " / 协议=" + cfg.attest().protocolVersion());
+        Bukkit.getScheduler().runTaskLater(this, () -> tryRegister(attempt + 1), 1L);
     }
 
     @Override
