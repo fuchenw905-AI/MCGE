@@ -47,8 +47,12 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         adapter.configureSettings();
 
         McgeCommand command = new McgeCommand(this, dispatch);
-        getPluginCommand("mcge").setExecutor(command);
-        getPluginCommand("report").setExecutor(command);
+        // JavaPlugin#getCommand(String) 才是插件自身命令的取法；
+        // getPluginCommand 属于 Server/Bukkit，不在 JavaPlugin 上（Paper 1.21.11 编译实测）。
+        org.bukkit.command.PluginCommand mcge = getCommand("mcge");
+        org.bukkit.command.PluginCommand report = getCommand("report");
+        if (mcge != null) mcge.setExecutor(command);
+        if (report != null) report.setExecutor(command);
         Bukkit.getPluginManager().registerEvents(this, this);
 
         // 每秒 tick：ESCALATED 冷却 / 举报去重清理
