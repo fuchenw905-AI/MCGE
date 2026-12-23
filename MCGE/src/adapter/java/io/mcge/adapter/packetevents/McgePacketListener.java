@@ -94,6 +94,10 @@ public final class McgePacketListener implements PacketListener {
         boolean sinkCancel = false;
         FrameMeta meta = null;
 
+        // TODO(实机核验)：configuration 阶段 PacketType.Configuration.Client.PLUGIN_MESSAGE
+        // 的 WrapperConfigClientPluginMessage 构造 / getData / getChannelName 未核验，
+        // 故本版仍只走 play 首帧挑战；不猜测 API 签名。
+
         // ---- 信誉应答通道 ----
         if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
             WrapperPlayClientPluginMessage w = new WrapperPlayClientPluginMessage(event);
