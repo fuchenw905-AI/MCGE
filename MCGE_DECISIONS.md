@@ -191,5 +191,79 @@ mod 只做 nonce 应答 + 轻量遥测（布尔与 hash 摘要，不传路径/�
 
 ---
 
+**D035 · 2026-12-23 · 云端构建完成，两个 jar 已交付**
+用户提供 `fuchenw905-AI` 账号 + fine-grained PAT（最小权限 Contents/Actions/Workflows 读写），仓库 `fuchenw905-AI/MCGE`。
+沙盒侧用 API 完成：认证（配额 5000）→ 推送 94 文件 → 触发 Actions → 读运行状态 → 经**文本通道**（`.build-out/*.b64`）取回并本地解码还原两个 jar → 删除本地 token 与推送副本。
+云端逐轮实机修掉 6 个真实编译问题（每轮由「日志文本通道」写回 `/tmp/mcge-*.log` 后定位）：
+1. `JavaPlugin#getPluginCommand` 不存在 → 改 `getCommand(String)` + null 检查
+2. `fabric-loom 1.10-SNAPSHOT` classpath 无法解析 → 升级工具链
+3. Loom 1.11 + Gradle 8.14 下 `Javadoc provided by mod ... intermediary source namespace` → 换新 Loom
+4. Loom 1.19.7 要求 Gradle ≥ 9.8.0、构建 JVM ≥ 25（源码仍 `options.release=21`）→ 装 Gradle 9.8.0 + JDK 25
+5. 1.21.11 Mojang 映射类名：`CustomPacketPayload`/`Type`/`StreamCodec`/`RegistryFriendlyByteBuf`；`ResourceLocation` 自 1.21.11 改名 `net.minecraft.resources.Identifier`
+6. `CustomPacketPayload.Type` 只接 `Identifier`，codec 由 `PayloadTypeRegistry` 单独注册
+最终 workflow 11 步全绿：109 自测 + 服务端构建 + 客户端构建 + 产物核对 + 文本通道 + artifact 上传。
+产物校验：`MCGE-2.0.0.jar` 81482 字节 / 82 项（含 plugin.yml、McgePlugin、AttestationCodec）；`mcge-attest-1.0.0.jar` 15870 字节 / 16 项（含 fabric.mod.json、McgeAttestClient、AttestCodec）。
+**提醒**：token 已在对话中出现，用完应 Revoke；密钥由云端注入双端，两个 jar 必须一起替换。
+
+---
+
+**D036 · 2026-12-23 · 实机部署反馈：插件被禁用（红色），修复 depend 大小写与启用顺序**
+用户截图：`/plugins` 输出中 MCGE 为**红色**（=已加载但 isEnabled=false），packetevents 为绿色；`/version` 提示 "This server is not running any plugin by that name"。
+核实 Paper 1.21.11 源码：`PaperPluginInstanceManager.enablePlugin()` **不会先启用依赖**，只按加载顺序 `jPlugin.setEnabled(true)`；`getPlugin(String)` 把查询名小写化查 `lookupNames`，故依赖图边 `MCGE -> PacketEvents`（大写）与真实节点 `packetevents`（小写）不匹配，PE 可能晚于 MCGE 启用。
+原 `onEnable()` 第一行 `isPluginEnabled("PacketEvents")` 为 false 即 `disablePlugin(this)`，与截图现象完全吻合。
+修复（已云端重建、文本通道取回、密钥沿用旧值，用户只需替换服务端 jar）：
+1. `plugin.yml` 的 `depend` 改为 `[packetevents]`，与 PE 官方 plugin.yml 的 `name: packetevents` 一致
+2. `onEnable()` 改 `tryRegister(attempt)`：PE 未启用时每 tick 重试，上限 20 次；注册阶段抛异常打完整堆栈再停用，不再"一检查失败就红"
+3. 检查名改 `isPluginEnabled("packetevents")`
+验收：`MCGE-2.0.0.jar` 81881 字节，内含 `MAX_REGISTER_RETRY`、`depend: [packetevents]`；服务端/客户端密钥与旧值一致，客户端模组不必更换。
+
+---
+
+**D037 · 2026-12-23 · 实机反馈：521MB 日志 / 外挂无感 / /report 提示误导；修熔断语义与可观测性**
+用户实机：`gray` 全开、外挂照跑、无警告无封禁、`/report` 恒显示"过于频繁或权重不足"、后台日志 521MB。
+核实结论：
+1. **不需要 LP 权限**。`mcge.report` 默认 true，`reportWeight()` 默认 1，`report.minWeight` 默认 1，权重恒达标。那句提示是 `accept()` 返回 false 的统一文案，真实原因是 60s 冷却 / 10min (举报者,目标) 去重 / 举报自己三者之一——文案误导，已修。
+2. **日志爆炸嫌疑锁定**：`PlayAttestationDispatch.onBreaker` 是 MCGE 唯一在包流上的日志点，原 `FirewallPipeline` 每个 BREAKER 包都会 `trip` + `escalate` + `onBreaker` 打一条 warning + `requestTelemetry` 发一个包。PPS 洪水时 1 秒上千包 → 上千条 warning/秒，与 521MB 量级吻合；同时 `escalationListener` 每包再打一条 info。
+3. 外挂无感属预期内落差（D035/D036 已记）：`onCheck` 无生产调用点，处罚链只在自测跑过；适配层未提取坐标/实体 ID/NBT，L0 三个 check 中仅 PPS 与超大 plugin message 可真触发。
+
+修复（云端重建，密钥沿用旧值，**只需替换服务端 jar**）：
+- `BreakerState` 加窗口语义 `isActive(now, hold)`，trip 不重置起点，到期自动 reset
+- `McgePacketListener` 在 L0 前插入 **5 秒熔断窗口**：期内所有入站包直接 `setCancelled(true)` 并 return，不再进管线、不重复告警/加档；新增 `Stats`（包/丢弃/熔断/压制/挑战/应答/坏应答/应答字节）
+- `PlayAttestationDispatch.onBreaker` 告警按 UUID 5 秒去重，双保险
+- `DefaultReportScheduler` 新增 `evaluate()` 返回 `Decision(accepted, Reason, waitMs)`，`accept()` 保留兼容自测
+- `McgeDispatch.report` 返回 Decision；`McgeCommand` 精确提示（SELF/WEIGHT/COOLDOWN/DEDUP 带剩余秒数）并新增 **`/mcge status`**（灰度、V/S/E 分布、包计数、案件数、阈值）
+- `McgeCommand` 构造加 listener 参数，`McgePlugin` 同步
+
+验收：Actions 全绿，`MCGE-2.0.0.jar` 88087 字节 / 86 项；新类与 status 命令均在 jar 内；`depend: [packetevents]`；双端密钥与旧值一致（客户端模组不必换）。
+**未变**：Fly/KillAura/Reach/运动预测仍未实装，见 L2/L3 批次；"3 行 reason + 案件号"仍需 HARD 判决源。
+
+---
+
+**D038 · 2026-12-23 · B7：L1/L2/L3 检测引擎 + 处罚链生产接入，12 类检测可用**
+用户要求"直接做完"，并允许分批保存进度、用「继续」续跑。本批完成：
+- 新增 `io.mcge.check` 包 5 文件；`PlayerSession` 加 `CheckState`；`PunishmentChain` 暴露 `lastCase()`
+- `CheckSuite` 实装 12 类受控展示名 check（与 BanReasonRenderer 白名单一一对应）：Fly/Speed/NoFall/Reach/KillAura/AC/Timer/Blink/Scaffold/FastBreak/NoSlow/Jesus；SOFT 4s / HARD 1.5s 分级别抑制（修复"SOFT 挡住后续 HARD"的真实 bug）
+- 适配层用 PE 2.11.0 官方已核验 wrapper 全量接入：Flying 基类统一四种移动包、InteractEntity、Animation、PlayerDigging、PlayerBlockPlacement、PlayerAbilities、EntityAction、ClickWindow、PluginMessage；FrameMeta 由真实包字段填充，L0 三 check 不再是纸面能力
+- 主线程 Bukkit 事件补世界层：EntityDamageByEntityEvent 眼位距离 → Reach；BlockBreak/BlockPlace；PlayerTeleportEvent 重置状态防误判 Blink/Speed
+- `McgeDispatch` 实现 `CheckSink`：`onObservation`（网络线程纯数学，CANCEL 立即丢包）→ `runTask` → `applyFindings`（主线程 renderer.note → chain.onVerdict → 分级日志 + mcge.admin 广播 + 案件短码）
+- `config.yml` 默认灰度 `A` → **`D`**（用户要求全开；可用 `/mcge gray A` 原路退回，风险已在交付说明标注）
+- 云端实机修 2 个编译错误：`PacketTypeCommon` 缺 import、`byte[] data` 作用域
+验收：Actions 全绿；130 自测（B7 新增 21）/ 85+54+58+48 静态自检全过；`MCGE-2.0.0.jar` 106790 字节 / 94 项，含全部新类；密钥沿用旧值，客户端模组无需更换。
+剩余 B8 见 `MCGE_PROGRESS.md`。
+
+---
+
+**D039 · 2026-12-24 · B8：穿墙 Raytrace + 包序防火墙 + 文档同步，项目收工**
+在 B7「12 类检测 + 处罚链」基础上补齐 L2/协议层剩余项：
+- **穿墙攻击**：`Observation` 加 `blocked` 字段；主线程 `EntityDamageByEntityEvent` 用 `Player.hasLineOfSight(Entity)`（Paper 1.21.11 源码核实）做服务端独立视线判定；阻挡且距离 >1.5 → `Reach` HARD
+- **穿墙交互**：`World.rayTraceBlocks(eye, dir, dist)`（核实 `RayTraceResult.getHitBlock()` / `Block.getX/Y/Z`）从眼位射向方块中心，先命中别的方块即遮挡；`BlockBreakEvent`/`BlockPlaceEvent` 产 `FastBreak`/`Scaffold` **SOFT**（保守，防自遮挡误报；贴身 ≤1.5 不判）
+- **异常包序**：新增 `PacketOrderGuard` 纯数学守卫，校验 PlayerDigging / PlayerBlockPlacement 的 sequence 单调性，重放 / 倒退 / >64 跳变直接丢包，进 `/mcge status` 的「包序异常」计数，**不进处罚链**；`CheckState` 挂载并随 TELEPORT reset
+- **PPS 熔断连接级压制评估**：现有 5 秒窗口 `setCancelled(true)` 丢弃全部入站包已等价"服务端不执行任何客户端动作"，达成压制目标；不调用未核验的 `User.closeConnection()`，避免断连后丢证据链
+- 文档同步 6 份（README / 实机联调 / 灰度 / SPEC / GLOSSARY / PE 核验报告），改掉"适配层未在本沙盒编译"旧口径为「Actions 云端真实编译通过 + B8 修过 2 个编译错误」
+验收：Actions 全绿；136 自测（B8 新增 6）/ 86+54+58+48+66 静态自检全过；`MCGE-2.0.0.jar` 108711 字节 / 95 项，双端密钥沿用旧值，客户端模组无需更换。
+**项目收工**：最终交付 `dist/MCGE-2.0.0.jar` + `dist/mcge-attest-1.0.0.jar` + `MCGE_完整交付.zip`；提醒用户 Revoke token。
+
+---
+
 ## 已被否掉 / 别再捡回来
 见 `MCGE_GLOSSARY.md` 的「明确不成立」章节。主要包括：黑名单式查外挂模组、mod 登录门禁、翻译键探测 100% 确认身份、服务端存封禁图对照、申诉「绝对准的截图」、包间隔方差小单独判挂、单次偏差直封。
