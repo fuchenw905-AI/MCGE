@@ -1,0 +1,113 @@
+package io.mcge.client;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.util.Identifier;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * MCGE 客户端校验模组入口（1.21.11 Fabric，装进服主分发的客户端）。
+ *
+ * 职责（D009）：
+ *   1. 收到 `mcge:attest` 挑战 → 用 AttestMac 算应答 → 回发
+ *   2. 收到 `mcge:telemetry_req` → 回传布尔与 hash 摘要（不传路径/进程名/模组列表/按键）
+ *
+ * 红线：应答与遥测**不可信**，只作信誉降采样信号与加档信号，
+ * 不免检、不免回拉、不免封、不作证据（D008）。
+ *
+ * 【实机核验点】本文件使用 Fabric API 1.20.5+ 的 CustomPayload 标准模式。
+ * 1.21.11 下若 `PacketCodec.of` / `PayloadTypeRegistry` / `registerGlobalReceiver`
+ * 签名有差异，按 `MCGE_Client_实机联调清单.md` 对照本地报错调整，不猜签名。
+ */
+public final class McgeAttestClient implements ClientModInitializer {
+
+    public static final String MOD_VERSION = "1.0.0";
+    /** 与服务端 config.yml 的 attest.secret 必须一致；可逆向是已知事实（D008）。 */
+    private static final String SECRET = "<构建时注入>";
+    private static final byte[] SECRET_BYTES = SECRET.getBytes(StandardCharsets.UTF_8);
+
+    /** S→C 挑战 / C→S 应答共用同一 payload 类型（双向通道同 id）。 */
+    public record AttestPayload(byte[] data) implements CustomPayload {
+        public static final Id<AttestPayload> ID = new Id<>(Identifier.of("mcge", "attest"));
+        public static final PacketCodec<RegistryByteBuf, AttestPayload> CODEC = PacketCodec.of(
+                (value, buf) -> buf.writeByteArray(value.data),
+                buf -> new AttestPayload(buf.readByteArray()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    public record TelemetryPayload(byte[] data) implements CustomPayload {
+        public static final Id<TelemetryPayload> ID = new Id<>(Identifier.of("mcge", "telemetry"));
+        public static final PacketCodec<RegistryByteBuf, TelemetryPayload> CODEC = PacketCodec.of(
+                (value, buf) -> buf.writeByteArray(value.data),
+                buf -> new TelemetryPayload(buf.readByteArray()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    public record TelemetryRequestPayload(byte[] data) implements CustomPayload {
+        public static final Id<TelemetryRequestPayload> ID = new Id<>(Identifier.of("mcge", "telemetry_req"));
+        public static final PacketCodec<RegistryByteBuf, TelemetryRequestPayload> CODEC = PacketCodec.of(
+                (value, buf) -> buf.writeByteArray(value.data),
+                buf -> new TelemetryRequestPayload(buf.readByteArray()));
+        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    }
+
+    @Override
+    public void onInitializeClient() {
+        // 注册 payload 类型，否则 Fabric 会忽略服务端发来的未声明通道
+        PayloadTypeRegistry.playS2C().register(AttestPayload.ID, AttestPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(AttestPayload.ID, AttestPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(TelemetryRequestPayload.ID, TelemetryRequestPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TelemetryPayload.ID, TelemetryPayload.CODEC);
+
+        // 挑战：解析 → 算 MAC → 回发应答
+        ClientPlayNetworking.registerGlobalReceiver(AttestPayload.ID, (payload, context) -> {
+            try {
+                AttestCodec.Challenge c = AttestCodec.decodeChallenge(payload.data());
+                if (c.version != AttestCodec.VERSION) return;
+                if (c.protocolVersion != AttestCodec.PROTOCOL_VERSION) return;
+
+                Minecraft mc = Minecraft.getInstance();
+                String uuid = mc.getUser().getProfileId().toString();
+                long clientTime = System.currentTimeMillis();
+
+                byte[] mac = AttestMac.responseMac(SECRET_BYTES, c, uuid, MOD_VERSION, clientTime);
+                AttestCodec.Response resp = new AttestCodec.Response(
+                        AttestCodec.VERSION, c.nonce, uuid, AttestCodec.PROTOCOL_VERSION,
+                        c.sessionId, clientTime, MOD_VERSION, mac);
+                byte[] out = AttestCodec.encodeResponse(resp);
+
+                // 只在服务端声明了该通道时发送；声明由 MCGE 服务端插件发 minecraft:register 完成
+                if (ClientPlayNetworking.canSend(AttestPayload.ID)) {
+                    ClientPlayNetworking.send(new AttestPayload(out));
+                }
+            } catch (AttestCodec.CodecException ignored) {
+                // 坏包直接丢弃；不静默吞异常的前提下也不刷屏
+            }
+        });
+
+        // ESCALATED 时服务端拉一路遥测：只回布尔与 hash 摘要（D009 隐私边界）
+        ClientPlayNetworking.registerGlobalReceiver(TelemetryRequestPayload.ID, (payload, context) -> {
+            if (!ClientPlayNetworking.canSend(TelemetryPayload.ID)) return;
+            byte[] t = buildTelemetry();
+            ClientPlayNetworking.send(new TelemetryPayload(t));
+        });
+    }
+
+    /**
+     * 遥测格式（与服务端口径一致）：inputHookOk:bool / focusLostRate:u8 /
+     * localFlagBits:u32 / suspectHash:u8[8]。不上传任何文件路径、进程名、模组列表或按键。
+     */
+    private static byte[] buildTelemetry() {
+        byte[] out = new byte[14];
+        out[0] = 1;                              // inputHookOk
+        out[1] = 0;                              // focusLostRate
+        // localFlagBits (4) / suspectHash (8) 留 0：本版只作加档信号，不做本地扫描
+        return out;
+    }
+}

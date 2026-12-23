@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "mcge-attest",
+  "version": "${version}",
+  "name": "MCGE Attest",
+  "description": "MCGE 反作弊客户端校验模组。仅用于信誉分级（降低检测开销），不是登录门禁，不扫描客户端文件，不上报隐私数据。",
+  "authors": ["MCGE"],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["io.mcge.client.McgeAttestClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}

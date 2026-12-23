@@ -1,0 +1,63 @@
+package io.mcge.core;
+
+import io.mcge.config.McgeConfig;
+import io.mcge.firewall.NbtSanity;
+import io.mcge.firewall.PpsBudget;
+import io.mcge.reputation.ReputationTier;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.UUID;
+
+/** 每玩家状态容器。信誉档变化时帧历史容量自动跟随（20/40/120）。 */
+public final class PlayerSession {
+    private final UUID uuid;
+    private final String sessionId;
+    private final McgeConfig cfg;
+
+    private ReputationTier tier = ReputationTier.STANDARD;
+    private int frameCapacity;
+    private final Deque<Frame> frames = new ArrayDeque<>();
+    private final CombatWindow combat = new CombatWindow();
+    private final BreakerState breaker = new BreakerState();
+    private final ViolationView vl = new ViolationView();
+    private final NbtSanity.Budget nbtBudget = new NbtSanity.Budget();
+    private final PpsBudget ppsBudget = new PpsBudget();
+
+    public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
+        this.cfg = cfg;
+        this.uuid = uuid;
+        this.sessionId = sessionId;
+        resize(cfg.profile(tier).frames());
+    }
+
+    public UUID uuid() { return uuid; }
+    public String sessionId() { return sessionId; }
+    public ReputationTier tier() { return tier; }
+    public Deque<Frame> frames() { return frames; }
+    public int frameCapacity() { return frameCapacity; }
+    public CombatWindow combat() { return combat; }
+    public BreakerState breaker() { return breaker; }
+    public ViolationView vl() { return vl; }
+    /** B3 L0：每秒累计 NBT 字节预算。 */
+    public NbtSanity.Budget nbtBudget() { return nbtBudget; }
+    /** B3 L0：1 秒滑窗 PPS 计数。 */
+    public PpsBudget ppsBudget() { return ppsBudget; }
+    public McgeConfig cfg() { return cfg; }
+
+    /** 改档即撤销/启用降采样：帧容量随档位变化，多余旧帧从头部丢弃。 */
+    public void tier(ReputationTier t) {
+        this.tier = t;
+        resize(cfg.profile(t).frames());
+    }
+
+    public void offer(Frame f) {
+        while (frames.size() >= frameCapacity) frames.pollFirst();
+        frames.addLast(f);
+    }
+
+    private void resize(int cap) {
+        this.frameCapacity = cap;
+        while (frames.size() > cap) frames.pollFirst();
+    }
+}

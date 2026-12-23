@@ -1,0 +1,79 @@
+package io.mcge.bukkit;
+
+import io.mcge.adapter.packetevents.McgePacketListener;
+import io.mcge.adapter.packetevents.PacketEventsAdapter;
+import io.mcge.config.McgeConfig;
+import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * MCGE 服务端插件入口。
+ *
+ * 采用官方建议的**非 bundling** 模式：PacketEvents 2.11.0 Spigot 版作为独立前置插件
+ * 装在 plugins/，本插件只注册监听器，不调用 setAPI/load/init（避免版本冲突）。
+ * 依赖见 plugin.yml 的 depend: [PacketEvents]。
+ */
+public final class McgePlugin extends JavaPlugin implements Listener {
+
+    private McgeConfig cfg;
+    private McgeDispatch dispatch;
+    private McgePacketListener listener;
+    private PacketEventsAdapter adapter;
+
+    @Override
+    public void onLoad() {
+        cfg = McgeConfigLoader.load(this);
+        if (!cfg.attest().enabled()) getLogger().info("[MCGE] 信誉层已关闭（attest.enabled=false）");
+
+        dispatch = new McgeDispatch(cfg, this, System::currentTimeMillis);
+        listener = new McgePacketListener(cfg, dispatch.firewall(), dispatch.attestation(),
+                dispatch.attestationDispatch(), dispatch);
+        adapter = new PacketEventsAdapter(listener);
+    }
+
+    @Override
+    public void onEnable() {
+        if (!Bukkit.getPluginManager().isPluginEnabled("PacketEvents")) {
+            getLogger().severe("[MCGE] 缺少 PacketEvents 2.11.0 Spigot 版，插件停用");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        // 注册 PE 监听器（NORMAL 优先级，已核验）
+        adapter.register();
+        adapter.configureSettings();
+
+        McgeCommand command = new McgeCommand(this, dispatch);
+        getPluginCommand("mcge").setExecutor(command);
+        getPluginCommand("report").setExecutor(command);
+        Bukkit.getPluginManager().registerEvents(this, this);
+
+        // 每秒 tick：ESCALATED 冷却 / 举报去重清理
+        Bukkit.getScheduler().runTaskTimer(this, dispatch::tick, 20L, 20L);
+
+        getLogger().info("[MCGE] 2.0.0 已启用 / 灰度=" + dispatch.chain().stage()
+                + " / 通道=" + cfg.attest().channel()
+                + " / 协议=" + cfg.attest().protocolVersion());
+    }
+
+    @Override
+    public void onDisable() {
+        Bukkit.getScheduler().cancelTasks(this);
+        // PE 监听器随插件停用由 PE 自身生命周期回收；不猜测未核验的 unregister 重载。
+        getLogger().info("[MCGE] 已停用");
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        // PE User 对象由监听器内部 map 持有；退出时清 Bukkit 侧会话，
+        // listener 侧 user map 由 PE 的 UserDisconnect 语义惰性回收。
+        dispatch.onLogout(e.getPlayer().getUniqueId(), null);
+    }
+
+    public McgeDispatch dispatch() { return dispatch; }
+    public McgeConfig config() { return cfg; }
+    public McgePacketListener listener() { return listener; }
+}

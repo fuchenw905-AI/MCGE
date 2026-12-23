@@ -1,0 +1,41 @@
+# MCGE 配置模板 · B4
+# 由 Bukkit 适配层解析并填充 io.mcge.config.McgeConfig；抽象层本身不读本文件。
+# 修改数值前先核对 MCGE_NONCE_PROTOCOL.md / MCGE_DECISIONS.md，避免文件间漂移。
+
+attest:
+  enabled: true
+  channel: "mcge:attest"
+  protocolVersion: 774        # 1.21.11
+  version: 1                  # 挑战/应答报文版本
+  timeoutConfigMs: 3000       # configuration 阶段超时
+  timeoutTotalMs: 5000        # 总上限（TTL）
+  allowedModVersions: ["1.0.0"]
+  secret: "<构建时注入>"       # HMAC-SHA256 共享密钥；可逆向，仅作调度信号（D008）
+
+tiers:
+  verified:  { transactionMs: 3000, expensiveSample: 5, frames: 20 }
+  standard:  { transactionMs: 1500, expensiveSample: 1, frames: 40 }
+  escalated: { transactionMs: 750,  expensiveSample: 1, frames: 120,
+               minHoldMs: 60000, silenceMs: 30000 }
+
+firewall:                     # B3 已实装
+  maxRawBytes: 2097152
+  maxNbtDepth: 64
+  maxStringLen: 32767
+  ppsBreaker: 1500             # 1 秒滑窗包数，超阈值熔断
+  nbtBytesPerSecond: 8388608   # 每秒累计 NBT 字节上限（合法撞车点靠累计速率放宽，不豁免）
+
+report:                       # B4 已实装
+  cooldownMs: 60000           # 每举报者冷却
+  dedupMs: 600000             # 同一 (举报者, 目标) 去重窗口
+  minWeight: 1                # 举报者最低权重，由 LuckPerms 组注入
+
+ban:                          # B4 已实装
+  kicksBeforeBan: 5           # HARD 10 分钟滑窗累计 5 次 → 踢
+  bansPerKickWindow: 3        # 7 天内踢累计 3 次 → 封
+  kickWindowMs: 604800000     # 7 天
+  reasonLine2: "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code}"
+  reasonLine3: "优化反作弊是一个漫长的过程 请积极配合"
+
+gray:                         # B4 灰度开关
+  stage: A                    # A=只告警 B=开setback C=开踢 D=开封

@@ -1,0 +1,28 @@
+name: MCGE
+version: 2.0.0
+main: io.mcge.bukkit.McgePlugin
+api-version: 1.21
+author: MCGE
+description: MCGE 反作弊 · 信誉分级 + Netty 协议防火墙 + 分层检测
+depend: [PacketEvents]
+softdepend: [LuckPerms, DiscordSRV, Geyser]
+
+commands:
+  mcge:
+    description: MCGE 管理命令
+    usage: /mcge <case|vl|gray|reload|rollback>
+    permission: mcge.admin
+  report:
+    description: 举报玩家并触发最高检测
+    usage: /report <玩家>
+
+permissions:
+  mcge.admin:
+    description: 使用 /mcge 管理命令
+    default: op
+  mcge.bypass:
+    description: 跳过检测
+    default: false
+  mcge.report:
+    description: 使用 /report
+    default: true
