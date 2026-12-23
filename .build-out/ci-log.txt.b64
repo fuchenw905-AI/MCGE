@@ -1,0 +1,90 @@
+===== /tmp/mcge-client.log =====
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.19.7
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Using of the official minecraft mappings is at your own risk!
+Please make sure to read and understand the following license:
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# (c) 2020 Microsoft Corporation. These mappings are provided "as-is" and you bear the risk of using them. You may copy and use the mappings for development purposes, but you may not redistribute the mappings complete and unmodified. Microsoft makes no warranties, express or implied, with respect to the mappings provided here.  Use and modification of this document or the source code (in any form) of Minecraft: Java Edition is governed by the Minecraft End User License Agreement available at https://account.mojang.com/documents/minecraft_eula.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Cannot remap modifiers because it does not exist in any of the targets [] or their parents.
+
+> Task :clean
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :processIncludeJars
+> Task :sourcesJar
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :validateAccessWidener NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :remapJar
+> Task :dist
+> Task :remapSourcesJar
+> Task :assemble
+> Task :build
+
+[Incubating] Problems report is available at: file:///home/runner/work/MCGE/MCGE/MCGE-Client/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 57s
+9 actionable tasks: 9 executed
+
+===== /tmp/mcge-server.log =====
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :clean UP-TO-DATE
+
+> Task :compileJava
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:21: warning: [deprecation] kickPlayer(String) in Player has been deprecated
+        if (p != null && p.isOnline()) p.kickPlayer(reason);
+                                        ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] Type in BanList has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                 ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] NAME in Type has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                      ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] <T>getBanList(Type) in Bukkit has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+              ^
+  where T is a type-variable:
+    T extends BanList<?> declared in method <T>getBanList(Type)
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] <E>addBan(String,String,Date,String) in BanList has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                            ^
+  where E,T are type-variables:
+    E extends BanEntry<? super T> declared in method <E>addBan(String,String,Date,String)
+    T extends Object declared in interface BanList
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:30: warning: [deprecation] kickPlayer(String) in Player has been deprecated
+        if (p != null && p.isOnline()) p.kickPlayer(reason);
+                                        ^
+6 warnings
+
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :assemble
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :build
+> Task :dist
+
+BUILD SUCCESSFUL in 30s
+5 actionable tasks: 4 executed, 1 up-to-date
