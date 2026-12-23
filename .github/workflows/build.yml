@@ -64,12 +64,12 @@ jobs:
       - name: 构建服务端插件
         run: |
           cd MCGE-Server
-          gradle --no-daemon clean build dist
+          gradle --no-daemon clean build dist > /tmp/mcge-server.log 2>&1 || { tail -100 /tmp/mcge-server.log; exit 1; }
 
       - name: 构建客户端模组
         run: |
           cd MCGE-Client
-          gradle --no-daemon -Ploom_version="${{ inputs.loom_version || '1.10-SNAPSHOT' }}" clean build dist
+          gradle --no-daemon -Ploom_version="${{ inputs.loom_version || '1.10-SNAPSHOT' }}" clean build dist > /tmp/mcge-client.log 2>&1 || { tail -100 /tmp/mcge-client.log; exit 1; }
 
       - name: 核对产物
         run: |
@@ -80,6 +80,23 @@ jobs:
           echo "== jar 内容抽查 =="
           unzip -l dist/MCGE-2.0.0.jar | grep -E "plugin.yml|McgePlugin.class|AttestationCodec.class"
           unzip -l dist/mcge-attest-1.0.0.jar | grep -E "fabric.mod.json|McgeAttestClient.class|AttestCodec.class"
+
+      - name: 失败摘要（annotation 通道，只走 api.github.com）
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, urllib.parse
+          keys = ('error:', 'FAILURE', 'What went wrong', 'Caused by', 'Could not', 'e: ',
+                  'unresolved', 'cannot find', 'No matching', 'Execution failed', '> Task')
+          lines = []
+          for f in sorted(glob.glob('/tmp/mcge-*.log')):
+              t = open(f, errors='replace').read()
+              hit = [l for l in t.splitlines() if any(k in l for k in keys)]
+              lines.append('== ' + f + ' ==')
+              lines += (hit[-45:] if hit else t.splitlines()[-45:])
+          for l in lines[:90]:
+              print('::error::' + urllib.parse.quote(l[:400], safe=': /.,-_()=+'))
+          PY
 
       - name: 文本通道（受限网络也能取回 jar）
         # 有些网络环境能访问 api.github.com，但拦下 release / artifact 的文件下载域名。
