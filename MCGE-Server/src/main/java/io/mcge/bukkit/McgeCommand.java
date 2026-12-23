@@ -133,8 +133,10 @@ public final class McgeCommand implements CommandExecutor {
                 + " / 会话=" + all.size() + " (V=" + verified + " S=" + standard + " E=" + escalated + ")");
         s.sendMessage("[MCGE] 包=" + st.packets.get() + " 丢弃=" + st.cancelled.get()
                 + " 熔断=" + st.breakers.get() + " 熔断期压制=" + st.breakerHold.get());
+        s.sendMessage("[MCGE] 观测=" + st.observations.get() + " 结论=" + dispatch.findingsTotal()
+                + " (HARD=" + dispatch.hardTotal() + ") 案件=" + dispatch.evidence().size());
         s.sendMessage("[MCGE] 挑战=" + st.challenges.get() + " 有效应答=" + st.responses.get()
-                + " 坏应答=" + st.badResponses.get() + " 案件=" + dispatch.evidence().size());
+                + " 坏应答=" + st.badResponses.get());
         s.sendMessage("[MCGE] 防火墙阈值 PPS=" + dispatch.cfg().firewall().ppsBreaker()
                 + " 单包=" + dispatch.cfg().firewall().maxRawBytes()
                 + " NBT/s=" + dispatch.cfg().firewall().nbtBytesPerSecond());
