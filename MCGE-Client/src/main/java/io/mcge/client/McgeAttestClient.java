@@ -4,10 +4,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
 
 import java.nio.charset.StandardCharsets;
 
@@ -21,9 +21,9 @@ import java.nio.charset.StandardCharsets;
  * 红线：应答与遥测**不可信**，只作信誉降采样信号与加档信号，
  * 不免检、不免回拉、不免封、不作证据（D008）。
  *
- * 【实机核验点】本文件使用 Fabric API 1.20.5+ 的 CustomPayload 标准模式。
- * 1.21.11 下若 `PacketCodec.of` / `PayloadTypeRegistry` / `registerGlobalReceiver`
- * 签名有差异，按 `MCGE_Client_实机联调清单.md` 对照本地报错调整，不猜签名。
+ * 本文件按 1.21.11 **Mojang 官方映射**书写（build.gradle 用 loom.officialMojangMappings()）：
+ *   CustomPacketPayload / Type / StreamCodec / RegistryFriendlyByteBuf / ResourceLocation
+ * 与 Yarn 名（CustomPayload / Id / PacketCodec / RegistryByteBuf / Identifier）一一对应。
  */
 public final class McgeAttestClient implements ClientModInitializer {
 
@@ -33,40 +33,44 @@ public final class McgeAttestClient implements ClientModInitializer {
     private static final byte[] SECRET_BYTES = SECRET.getBytes(StandardCharsets.UTF_8);
 
     /** S→C 挑战 / C→S 应答共用同一 payload 类型（双向通道同 id）。 */
-    public record AttestPayload(byte[] data) implements CustomPayload {
-        public static final Id<AttestPayload> ID = new Id<>(Identifier.of("mcge", "attest"));
-        public static final PacketCodec<RegistryByteBuf, AttestPayload> CODEC = PacketCodec.of(
-                (value, buf) -> buf.writeByteArray(value.data),
-                buf -> new AttestPayload(buf.readByteArray()));
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    public record AttestPayload(byte[] data) implements CustomPacketPayload {
+        private static final int MAX = AttestCodec.MAX_PACKET_BYTES;
+        public static final StreamCodec<RegistryFriendlyByteBuf, AttestPayload> CODEC = StreamCodec.of(
+                (buf, value) -> buf.writeByteArray(value.data()),
+                buf -> new AttestPayload(buf.readByteArray(MAX)));
+        public static final Type<AttestPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("mcge", "attest"), CODEC);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record TelemetryPayload(byte[] data) implements CustomPayload {
-        public static final Id<TelemetryPayload> ID = new Id<>(Identifier.of("mcge", "telemetry"));
-        public static final PacketCodec<RegistryByteBuf, TelemetryPayload> CODEC = PacketCodec.of(
-                (value, buf) -> buf.writeByteArray(value.data),
-                buf -> new TelemetryPayload(buf.readByteArray()));
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    public record TelemetryPayload(byte[] data) implements CustomPacketPayload {
+        public static final StreamCodec<RegistryFriendlyByteBuf, TelemetryPayload> CODEC = StreamCodec.of(
+                (buf, value) -> buf.writeByteArray(value.data()),
+                buf -> new TelemetryPayload(buf.readByteArray(64)));
+        public static final Type<TelemetryPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("mcge", "telemetry"), CODEC);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
-    public record TelemetryRequestPayload(byte[] data) implements CustomPayload {
-        public static final Id<TelemetryRequestPayload> ID = new Id<>(Identifier.of("mcge", "telemetry_req"));
-        public static final PacketCodec<RegistryByteBuf, TelemetryRequestPayload> CODEC = PacketCodec.of(
-                (value, buf) -> buf.writeByteArray(value.data),
-                buf -> new TelemetryRequestPayload(buf.readByteArray()));
-        @Override public Id<? extends CustomPayload> getId() { return ID; }
+    public record TelemetryRequestPayload(byte[] data) implements CustomPacketPayload {
+        public static final StreamCodec<RegistryFriendlyByteBuf, TelemetryRequestPayload> CODEC = StreamCodec.of(
+                (buf, value) -> buf.writeByteArray(value.data()),
+                buf -> new TelemetryRequestPayload(buf.readByteArray(64)));
+        public static final Type<TelemetryRequestPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath("mcge", "telemetry_req"), CODEC);
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
     @Override
     public void onInitializeClient() {
         // 注册 payload 类型，否则 Fabric 会忽略服务端发来的未声明通道
-        PayloadTypeRegistry.playS2C().register(AttestPayload.ID, AttestPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(AttestPayload.ID, AttestPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(TelemetryRequestPayload.ID, TelemetryRequestPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(TelemetryPayload.ID, TelemetryPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(AttestPayload.TYPE, AttestPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(AttestPayload.TYPE, AttestPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(TelemetryRequestPayload.TYPE, TelemetryRequestPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(TelemetryPayload.TYPE, TelemetryPayload.CODEC);
 
         // 挑战：解析 → 算 MAC → 回发应答
-        ClientPlayNetworking.registerGlobalReceiver(AttestPayload.ID, (payload, context) -> {
+        ClientPlayNetworking.registerGlobalReceiver(AttestPayload.TYPE, (payload, context) -> {
             try {
                 AttestCodec.Challenge c = AttestCodec.decodeChallenge(payload.data());
                 if (c.version != AttestCodec.VERSION) return;
@@ -83,7 +87,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 byte[] out = AttestCodec.encodeResponse(resp);
 
                 // 只在服务端声明了该通道时发送；声明由 MCGE 服务端插件发 minecraft:register 完成
-                if (ClientPlayNetworking.canSend(AttestPayload.ID)) {
+                if (ClientPlayNetworking.canSend(AttestPayload.TYPE)) {
                     ClientPlayNetworking.send(new AttestPayload(out));
                 }
             } catch (AttestCodec.CodecException ignored) {
@@ -92,10 +96,9 @@ public final class McgeAttestClient implements ClientModInitializer {
         });
 
         // ESCALATED 时服务端拉一路遥测：只回布尔与 hash 摘要（D009 隐私边界）
-        ClientPlayNetworking.registerGlobalReceiver(TelemetryRequestPayload.ID, (payload, context) -> {
-            if (!ClientPlayNetworking.canSend(TelemetryPayload.ID)) return;
-            byte[] t = buildTelemetry();
-            ClientPlayNetworking.send(new TelemetryPayload(t));
+        ClientPlayNetworking.registerGlobalReceiver(TelemetryRequestPayload.TYPE, (payload, context) -> {
+            if (!ClientPlayNetworking.canSend(TelemetryPayload.TYPE)) return;
+            ClientPlayNetworking.send(new TelemetryPayload(buildTelemetry()));
         });
     }
 
