@@ -49,6 +49,8 @@ public final class PunishmentChain {
     public void stage(GrayStage s) { this.stage = s; }
     public GrayStage stage() { return stage; }
     public CaseEvidence evidence() { return evidence; }
+    /** 最近一次 HARD 的案件短码，供告警文案与 /mcge case 使用。 */
+    public String lastCase(java.util.UUID uuid) { return lastCase.getOrDefault(uuid, ""); }
     public ViolationLedger ledger() { return ledger; }
 
     /** 唯一判决入口；返回本次实际动作，便于单测与灰度日志。 */
