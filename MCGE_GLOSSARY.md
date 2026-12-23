@@ -25,7 +25,7 @@
 - 通道用 `mcge:attest`；**挑战/应答绝不复用 `minecraft:register`、不塞进注册包**（Wurst `VanillaSpoofOtf` 拦它）。通道注册本身走标准流程，作弊端拦掉注册只会得到 STANDARD（D014 精确化）
 - L2 世界查询、Raytrace、处罚动作**必须主线程**
 - PASS 才 `commit`；HARD 立即 setback 且基线不动
-- 除 L0 熔断外**禁止单点直封**
+- 除 L0 熔断（D037 起为 5 秒窗口式压制，期内所有入站包丢弃；不是"每包判一次"）外**禁止单点直封**
 - 灰度 A 阶段原版基线**零 HARD** 才能往下切
 - reason 走 BanList API 写 `\n`，**不拼字符串 dispatch `/ban`**
 
@@ -57,3 +57,11 @@
 - 运动预测 + setback：重力/摩擦/跳跃/碰撞/药水/液体 → 偏差超阈值回拉
 - Raytrace + 位置历史回溯：Reach、穿墙攻击/交互
 - 输入分析：AC 用 CPS 分布 + 间隔方差 + 随机性检验，统计窗口出结论
+
+---
+
+## B8 新增术语（D039）
+- **Raytrace（服务端射线追踪）**：`Player.hasLineOfSight(Entity)` 判穿墙攻击；`World.rayTraceBlocks(eye, dir, dist)` 判穿墙交互。全部在主线程，绝不读网络线程的世界状态。
+- **穿墙攻击 / 穿墙交互**：服务端独立视线判定被方块阻挡。攻击产 `Reach` HARD；破坏/放置产 `FastBreak`/`Scaffold` SOFT（保守，防自遮挡误报）。
+- **包序守卫**：`PacketOrderGuard`，纯数学检查 sequence 单调性；只丢包、不告警不判罚，进 `/mcge status` 计数。
+- **熔断窗口压制**：见上文 D037；B8 评估确认已等价"连接级压制"，不额外调用未核验的断连 API。
