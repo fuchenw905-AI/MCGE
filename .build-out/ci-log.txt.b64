@@ -1,0 +1,66 @@
+===== /tmp/mcge-server.log =====
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :clean UP-TO-DATE
+
+> Task :compileJava
+/home/runner/work/MCGE/MCGE/MCGE/src/adapter/java/io/mcge/adapter/packetevents/McgePacketListener.java:92: error: cannot find symbol
+        PacketTypeCommon type = event.getPacketType();
+        ^
+  symbol:   class PacketTypeCommon
+  location: class McgePacketListener
+/home/runner/work/MCGE/MCGE/MCGE/src/adapter/java/io/mcge/adapter/packetevents/McgePacketListener.java:112: error: cannot find symbol
+            meta = FrameMeta.normal(now).withRawBytes(data.length).withState(4);
+                                                      ^
+  symbol:   variable data
+  location: class McgePacketListener
+/home/runner/work/MCGE/MCGE/MCGE/src/adapter/java/io/mcge/adapter/packetevents/McgePacketListener.java:113: error: cannot find symbol
+            if (data.length > NBT_LIKE_MIN) meta = meta.withNbt(data.length);
+                ^
+  symbol:   variable data
+  location: class McgePacketListener
+/home/runner/work/MCGE/MCGE/MCGE/src/adapter/java/io/mcge/adapter/packetevents/McgePacketListener.java:113: error: cannot find symbol
+            if (data.length > NBT_LIKE_MIN) meta = meta.withNbt(data.length);
+                                                                ^
+  symbol:   variable data
+  location: class McgePacketListener
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:21: warning: [deprecation] kickPlayer(String) in Player has been deprecated
+        if (p != null && p.isOnline()) p.kickPlayer(reason);
+                                        ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] Type in BanList has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                 ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] NAME in Type has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                      ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] <T>getBanList(Type) in Bukkit has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+              ^
+  where T is a type-variable:
+    T extends BanList<?> declared in method <T>getBanList(Type)
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] <E>addBan(String,String,Date,String) in BanList has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                            ^
+  where E,T are type-variables:
+    E extends BanEntry<? super T> declared in method <E>addBan(String,String,Date,String)
+    T extends Object declared in interface BanList
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:30: warning: [deprecation] kickPlayer(String) in Player has been deprecated
+        if (p != null && p.isOnline()) p.kickPlayer(reason);
+                                        ^
+4 errors
+6 warnings
+
+> Task :compileJava FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':compileJava'.
+> Compilation failed; see the compiler error output for details.
+
+* Try:
+> Run with --info option to get more log output.
+> Run with --scan to get full insights.
+
+BUILD FAILED in 23s
+2 actionable tasks: 1 executed, 1 up-to-date
