@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       loom_version:
-        description: 'Fabric Loom 版本（1.21.11 若报不识别，填 1.11-SNAPSHOT 重试）'
+        description: 'Fabric Loom 版本（1.21.11 推荐 1.11-SNAPSHOT）'
         required: false
-        default: '1.10-SNAPSHOT'
+        default: '1.11-SNAPSHOT'
       secret_key:
         description: '双端共享密钥（留空则自动生成随机密钥）'
         required: false
@@ -39,12 +39,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: 安装 Gradle 8.10.2
+      - name: 安装 Gradle 8.10.2 + 8.14
+        # Loom 1.11-SNAPSHOT 要求 Gradle >= 8.14；服务端/自测仍用 8.10.2
         run: |
-          curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
-          unzip -q /tmp/gradle.zip -d /opt
+          curl -fsSL -o /tmp/g810.zip https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+          curl -fsSL -o /tmp/g814.zip https://services.gradle.org/distributions/gradle-8.14-bin.zip
+          unzip -q /tmp/g810.zip -d /opt
+          unzip -q /tmp/g814.zip -d /opt
           echo "/opt/gradle-8.10.2/bin" >> "$GITHUB_PATH"
           gradle -v
+          /opt/gradle-8.14/bin/gradle -v | head -6
 
       - name: 生成并注入双端共享密钥
         # 密钥在客户端 jar 内必然可逆向（D008），只作调度信号，不要用真实凭据
@@ -69,7 +73,7 @@ jobs:
       - name: 构建客户端模组
         run: |
           cd MCGE-Client
-          gradle --no-daemon -Ploom_version="${{ inputs.loom_version || '1.10-SNAPSHOT' }}" clean build dist > /tmp/mcge-client.log 2>&1 || { tail -100 /tmp/mcge-client.log; exit 1; }
+          /opt/gradle-8.14/bin/gradle --no-daemon -Ploom_version="${{ inputs.loom_version || '1.11-SNAPSHOT' }}" clean build dist > /tmp/mcge-client.log 2>&1 || { tail -100 /tmp/mcge-client.log; exit 1; }
 
       - name: 核对产物
         run: |
@@ -100,6 +104,37 @@ jobs:
               open(summary, 'a', encoding='utf-8').write('\n'.join(lines[-1000:])[:60000])
           for l in lines[:60]:
               print('::error::' + urllib.parse.quote(l[:400], safe=': /.,-_()=+'))
+          PY
+
+      - name: 日志文本通道（无论成败都写回完整构建日志）
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, glob, json, os, urllib.request
+          repo, tok, ref = os.environ['GITHUB_REPOSITORY'], os.environ['GH_TOKEN'], os.environ['GITHUB_REF_NAME']
+          def api(path, method='GET', body=None):
+              req = urllib.request.Request('https://api.github.com' + path, method=method,
+                  data=json.dumps(body).encode() if body else None,
+                  headers={'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json',
+                           'Content-Type': 'application/json', 'User-Agent': 'mcge-build'})
+              return json.load(urllib.request.urlopen(req))
+          chunks = []
+          for f in sorted(glob.glob('/tmp/mcge-*.log')):
+              chunks.append('===== ' + f + ' =====\n' + open(f, errors='replace').read()[-60000:])
+          content = base64.b64encode('\n'.join(chunks).encode()).decode()
+          path = '.build-out/ci-log.txt.b64'
+          sha = None
+          try: sha = api('/repos/' + repo + '/contents/' + path + '?ref=' + ref)['sha']
+          except Exception: pass
+          body = {'message': 'ci: 构建日志', 'content': content, 'branch': ref}
+          if sha: body['sha'] = sha
+          try:
+              api('/repos/' + repo + '/contents/' + path, 'PUT', body)
+              print('OK 日志写回', len(content), 'chars')
+          except Exception as e:
+              print('WARN 日志写回失败', e)
           PY
 
       - name: 文本通道（受限网络也能取回 jar）
