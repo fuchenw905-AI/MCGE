@@ -1,0 +1,36 @@
+# MCGE_PROGRESS · 收工卡
+
+> B1–B8 全部完成（2026-12-24）。本文件留作最终状态快照，无需再「继续」。
+
+## 最终产物
+| 文件 | 大小 | 用途 |
+|---|---|---|
+| `dist/MCGE-2.0.0.jar` | 108711 字节 / 95 项 | 服务端插件 → `plugins/` |
+| `dist/mcge-attest-1.0.0.jar` | 15870 字节 | 1.21.11 Fabric 客户端 mod → `.minecraft/mods/` |
+| `MCGE_完整交付.zip` | 全套工程、文档、自检脚本、产物 | 归档 |
+
+前置：PacketEvents 2.11.0 **Spigot 版**、Paper 1.21.11 / Java 21、Fabric Loader + Fabric API `0.141.7+1.21.11`。
+
+## 能力清单
+- **信誉层**：nonce 挑战三档 VERIFIED / STANDARD / ESCALATED；VERIFIED 只省开销不免检；`/report` 加档（60s 冷却 / 10min 去重 / 权重）→ 全量 check + 阈值 ×0.82 + 帧历史 120
+- **L0 协议防火墙**：畸形包（NaN/溢出坐标/越界 face/非法实体 ID/cursor）、单包 >2 MiB、PPS >1500 熔断（5 秒窗口压制）、每秒累计 NBT >8 MiB、`PacketOrderGuard` 异常包序
+- **L1/L2/L3 检测 12 类**：Fly / Speed / NoFall / Reach（真实距离 + 穿墙攻击）/ KillAura / AC / Timer / Blink / Scaffold（含穿墙放置）/ FastBreak（含 Nuker、穿墙破坏）/ NoSlow / Jesus
+- **世界层**：`hasLineOfSight` + `rayTraceBlocks` 服务端独立视线；传送重置防误判
+- **处罚链**：SOFT 告警+加档 → HARD 回拉 → 5 次踢 → 3 轮封；三行 reason 带案件短码；管理员广播；`/mcge status` / `case` / `vl` / `gray` / `rollback`
+- **默认灰度 D**（可 `/mcge gray A` 退回；首次上线建议先 A 观察）
+
+## 验收
+Actions 云端全绿；136 自测、86+54+58+48+66 静态自检全过；双端密钥一致且沿用旧值。
+
+## 云端构建要点（若后续改动）
+- 仓库 `fuchenw905-AI/MCGE`，凭据在 `/data/workspace/.gh_token`（**收工后建议 Revoke**）
+- 任何 push 会触发随机密钥构建 → 必须取消 push runs，再用 `workflow_dispatch` 带 `secret_key`（从当前 dist jar 的 config.yml 读）重跑，否则双端密钥漂移
+- 取回：`.build-out/*.b64` via contents API，base64 解码到 `dist/`
+- 工具链：Gradle 8.10.2（服务端/自测）+ 9.8.0（客户端）、JDK 21 + 25、Loom 1.19
+
+## 已知诚实边界
+- X-Ray 不做自动封禁；ML 行为分析后置
+- 客户端 mod 校验只作信誉降采样，不免检；密钥在 jar 内可逆向
+- 20 秒截图是引导文案，真正证据是服务端 case 包
+- 阈值是首版保守值，需按 `/mcge status` 与误报反馈调
+- configuration 阶段挑战仍留 `TODO(实机核验)`，当前走 play 首帧
