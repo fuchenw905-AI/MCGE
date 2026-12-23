@@ -101,8 +101,10 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         if (p.hasPermission("mcge.bypass")) return;
         double dist = eyeDistance(p, e.getEntity());
         int id = e.getEntity().getEntityId();
+        // 服务端独立视线判定：不受客户端上报朝向/坐标影响
+        boolean blocked = !p.hasLineOfSight(e.getEntity());
         dispatch.onBukkitEvent(p.getUniqueId(),
-                Observation.attack(System.currentTimeMillis(), dist, p.getLocation().getYaw(), id));
+                Observation.attack(System.currentTimeMillis(), dist, p.getLocation().getYaw(), id, blocked));
     }
 
     private double eyeDistance(Player p, org.bukkit.entity.Entity target) {
@@ -117,13 +119,31 @@ public final class McgePlugin extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onBreak(BlockBreakEvent e) {
         dispatch.onBukkitEvent(e.getPlayer().getUniqueId(),
-                Observation.simple(Observation.Kind.DIG_FINISH, System.currentTimeMillis(), 0, null));
+                Observation.simple(Observation.Kind.DIG_FINISH, System.currentTimeMillis(), 0, null,
+                        blockOccluded(e.getPlayer(), e.getBlock())));
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent e) {
         dispatch.onBukkitEvent(e.getPlayer().getUniqueId(),
-                Observation.simple(Observation.Kind.PLACE, System.currentTimeMillis(), 0, null));
+                Observation.simple(Observation.Kind.PLACE, System.currentTimeMillis(), 0, null,
+                        blockOccluded(e.getPlayer(), e.getBlock())));
+    }
+
+    /**
+     * 服务端射线追踪：从眼位朝目标方块中心发射，若先命中别的方块即为"穿墙交互"。
+     * 只看 solid 命中，忽略空气/流体；返回 false 表示视线通畅。
+     */
+    private boolean blockOccluded(Player p, org.bukkit.block.Block b) {
+        org.bukkit.Location eye = p.getEyeLocation();
+        org.bukkit.Location center = b.getLocation().add(0.5, 0.5, 0.5);
+        double dist = eye.distance(center);
+        if (dist <= 1.5) return false;   // 贴身不判，避免自遮挡误报
+        org.bukkit.util.Vector dir = center.toVector().subtract(eye.toVector()).normalize();
+        org.bukkit.util.RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, dist);
+        if (hit == null || hit.getHitBlock() == null) return false;
+        org.bukkit.block.Block h = hit.getHitBlock();
+        return !(h.getX() == b.getX() && h.getY() == b.getY() && h.getZ() == b.getZ());
     }
 
     /** 传送重置检测状态，避免合法瞬移被判 Blink / Speed。 */
