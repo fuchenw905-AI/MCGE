@@ -10,7 +10,9 @@
 - [ ] LuckPerms 配好 `mcge.admin` / `mcge.bypass` / `mcge.report.weight.*`
 - [ ] DiscordSRV 开好申诉频道，3 个管理能收到封禁告警
 
-## A · 只告警（默认起步）
+> ⚠️ **B8 起 config.yml 默认 `gray.stage: D`**（应"功能全开"要求）。**首次上线务必先 `/mcge gray A`**，按下面 A→D 顺序走，确认误报可接受再开 D。首版阈值是保守值，但仍建议观察半天。
+
+## A · 只告警（推荐起步）
 配置：`gray.stage: A`
 动作：HARD 只 WARN，不 setback、不踢、不封；仍会加档 ESCALATED。
 
@@ -60,3 +62,13 @@ Geyser 基岩玩家与创造/旁观模式无误伤。有误报 → `/mcge gray A
 - 每秒 tick：ESCALATED 冷却（60s + 30s 静默）、举报去重清理
 - 定期抽检：未被举报玩家也会走常规检测（D015）
 - 每次客户端版本 / PE 版本升级，重跑 `MCGE_实机联调清单.md` 的 E 节
+
+---
+
+## B8 新增观察项
+- `/mcge status` 的「结论 / HARD / 案件 / 包序异常 / 熔断期压制」五个计数是调阈值的主要依据
+- 12 类检测已接入处罚链，**D 段会真踢真封**；误报集中时先 `/mcge gray B`（回拉但不踢）再定位具体 checkId
+- 管理员广播内容为 `[MCGE] <警告|回拉|踢出|封禁> <玩家> <- <checkId> / <判决> / <明细> / 案件 #XXXXXX`
+- 穿墙交互（FastBreak/Scaffold 的 SOFT）只告警加档，不会直接进踢计数；穿墙攻击（Reach HARD）会
+- 批量误封用 `/mcge rollback <分钟数>` 撤销案件并清空踢计数
+
