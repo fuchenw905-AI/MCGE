@@ -71,6 +71,9 @@ public final class CheckState {
     // 抑制：同 check 连续刷屏（SOFT 每 4s、HARD 每 1.5s 各一次）
     public final java.util.Map<String, Long> lastReport = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** 协议级包序守卫（纯数学，不进处罚链）。 */
+    public final PacketOrderGuard order = new PacketOrderGuard();
+
     /** 是否允许该 check 在此刻再次上报；通过则登记时间。 */
     public boolean allow(String checkId, long now, long gapMs) {
         Long last = lastReport.get(checkId);
@@ -84,7 +87,7 @@ public final class CheckState {
         ascendTicks = 0; steadyAirTicks = 0; targetSwitches = 0;
         posFrames.clear(); attacks.clear(); swings.clear(); clicks.clear();
         places.clear(); digs.clear(); windows.clear(); rotations.clear();
-        lastReport.clear();
+        lastReport.clear(); order.reset();
         lastPosMs = Long.MIN_VALUE; lastRotMs = Long.MIN_VALUE;
         lastAnyMs = Long.MIN_VALUE; lastAttackMs = Long.MIN_VALUE;
         digStartMs = Long.MIN_VALUE; lastDigSeq = -1;
