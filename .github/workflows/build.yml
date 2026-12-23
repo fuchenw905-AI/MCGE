@@ -8,7 +8,7 @@ on:
       loom_version:
         description: 'Fabric Loom 版本（1.21.11 推荐 1.11-SNAPSHOT）'
         required: false
-        default: '1.11-SNAPSHOT'
+        default: '1.19-SNAPSHOT'
       secret_key:
         description: '双端共享密钥（留空则自动生成随机密钥）'
         required: false
@@ -39,16 +39,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: 安装 Gradle 8.10.2 + 8.14
-        # Loom 1.11-SNAPSHOT 要求 Gradle >= 8.14；服务端/自测仍用 8.10.2
+      - name: 安装 Gradle 8.10.2 + 9.2.1
+        # 新版 Loom 要求 Gradle 9.x；服务端/自测仍用 8.10.2
         run: |
           curl -fsSL -o /tmp/g810.zip https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
-          curl -fsSL -o /tmp/g814.zip https://services.gradle.org/distributions/gradle-8.14-bin.zip
+          curl -fsSL -o /tmp/g92.zip https://services.gradle.org/distributions/gradle-9.2.1-bin.zip
           unzip -q /tmp/g810.zip -d /opt
-          unzip -q /tmp/g814.zip -d /opt
+          unzip -q /tmp/g92.zip -d /opt
           echo "/opt/gradle-8.10.2/bin" >> "$GITHUB_PATH"
           gradle -v
-          /opt/gradle-8.14/bin/gradle -v | head -6
+          /opt/gradle-9.2.1/bin/gradle -v | head -6
 
       - name: 生成并注入双端共享密钥
         # 密钥在客户端 jar 内必然可逆向（D008），只作调度信号，不要用真实凭据
@@ -73,7 +73,7 @@ jobs:
       - name: 构建客户端模组
         run: |
           cd MCGE-Client
-          /opt/gradle-8.14/bin/gradle --no-daemon -Ploom_version="${{ inputs.loom_version || '1.11-SNAPSHOT' }}" clean build dist > /tmp/mcge-client.log 2>&1 || { tail -100 /tmp/mcge-client.log; exit 1; }
+          /opt/gradle-9.2.1/bin/gradle --no-daemon -Ploom_version="${{ inputs.loom_version || '1.19-SNAPSHOT' }}" clean build dist > /tmp/mcge-client.log 2>&1 || { tail -100 /tmp/mcge-client.log; exit 1; }
 
       - name: 核对产物
         run: |
