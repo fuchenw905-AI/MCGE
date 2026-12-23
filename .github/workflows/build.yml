@@ -85,16 +85,20 @@ jobs:
         if: failure()
         run: |
           python3 - <<'PY'
-          import glob, urllib.parse
+          import glob, urllib.parse, os
+          summary = os.environ.get('GITHUB_STEP_SUMMARY')
           keys = ('error:', 'FAILURE', 'What went wrong', 'Caused by', 'Could not', 'e: ',
                   'unresolved', 'cannot find', 'No matching', 'Execution failed', '> Task')
           lines = []
           for f in sorted(glob.glob('/tmp/mcge-*.log')):
               t = open(f, errors='replace').read()
-              hit = [l for l in t.splitlines() if any(k in l for k in keys)]
-              lines.append('== ' + f + ' ==')
-              lines += (hit[-45:] if hit else t.splitlines()[-45:])
-          for l in lines[:90]:
+              lines.append('## ' + f)
+              lines.append('```')
+              lines += t.splitlines()[-180:]
+              lines.append('```')
+          if summary:
+              open(summary, 'a', encoding='utf-8').write('\n'.join(lines[-1000:])[:60000])
+          for l in lines[:60]:
               print('::error::' + urllib.parse.quote(l[:400], safe=': /.,-_()=+'))
           PY
 
