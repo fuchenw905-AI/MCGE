@@ -14,66 +14,25 @@ Please make sure to read and understand the following license:
 Cannot remap modifiers because it does not exist in any of the targets [] or their parents.
 
 > Task :clean
-
 > Task :compileJava
-/home/runner/work/MCGE/MCGE/MCGE-Client/src/main/java/io/mcge/client/McgeAttestClient.java:42: error: cannot infer type arguments for Type<>
-                new Type<>(Identifier.fromNamespaceAndPath("mcge", "attest"), CODEC);
-                ^
-  reason: cannot infer type-variable(s) T
-    (actual and formal argument lists differ in length)
-  where T is a type-variable:
-    T extends CustomPacketPayload declared in record Type
-/home/runner/work/MCGE/MCGE/MCGE-Client/src/main/java/io/mcge/client/McgeAttestClient.java:51: error: cannot infer type arguments for Type<>
-                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry"), CODEC);
-                ^
-  reason: cannot infer type-variable(s) T
-    (actual and formal argument lists differ in length)
-  where T is a type-variable:
-    T extends CustomPacketPayload declared in record Type
-/home/runner/work/MCGE/MCGE/MCGE-Client/src/main/java/io/mcge/client/McgeAttestClient.java:60: error: cannot infer type arguments for Type<>
-                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry_req"), CODEC);
-                ^
-  reason: cannot infer type-variable(s) T
-    (actual and formal argument lists differ in length)
-  where T is a type-variable:
-    T extends CustomPacketPayload declared in record Type
-3 errors
-
-> Task :compileJava FAILED
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :processIncludeJars
+> Task :sourcesJar
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :validateAccessWidener NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :remapJar
+> Task :dist
+> Task :remapSourcesJar
+> Task :assemble
+> Task :build
 
 [Incubating] Problems report is available at: file:///home/runner/work/MCGE/MCGE/MCGE-Client/build/reports/problems/problems-report.html
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':compileJava' (registered by plugin class 'org.gradle.api.plugins.JavaBasePlugin').
-> Compilation failed; see the compiler output below.
-  /home/runner/work/MCGE/MCGE/MCGE-Client/src/main/java/io/mcge/client/McgeAttestClient.java:42: error: cannot infer type arguments for Type<>
-                  new Type<>(Identifier.fromNamespaceAndPath("mcge", "attest"), CODEC);
-                  ^
-    reason: cannot infer type-variable(s) T
-      (actual and formal argument lists differ in length)
-    where T is a type-variable:
-      T extends CustomPacketPayload declared in record Type
-  /home/runner/work/MCGE/MCGE/MCGE-Client/src/main/java/io/mcge/client/McgeAttestClient.java:51: error: cannot infer type arguments for Type<>
-                  new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry"), CODEC);
-                  ^
-    reason: cannot infer type-variable(s) T
-      (actual and formal argument lists differ in length)
-    where T is a type-variable:
-      T extends CustomPacketPayload declared in record Type
-  /home/runner/work/MCGE/MCGE/MCGE-Client/src/main/java/io/mcge/client/McgeAttestClient.java:60: error: cannot infer type arguments for Type<>
-                  new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry_req"), CODEC);
-                  ^
-    reason: cannot infer type-variable(s) T
-      (actual and formal argument lists differ in length)
-    where T is a type-variable:
-      T extends CustomPacketPayload declared in record Type
-  3 errors
-
-* Try:
-> Check your code and dependencies to fix the compilation error(s)
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 
@@ -81,8 +40,8 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 34s
-2 actionable tasks: 2 executed
+BUILD SUCCESSFUL in 1m 6s
+9 actionable tasks: 9 executed
 
 ===== /tmp/mcge-server.log =====
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -127,5 +86,5 @@ Daemon will be stopped at the end of the build
 > Task :build
 > Task :dist
 
-BUILD SUCCESSFUL in 20s
+BUILD SUCCESSFUL in 26s
 5 actionable tasks: 4 executed, 1 up-to-date
