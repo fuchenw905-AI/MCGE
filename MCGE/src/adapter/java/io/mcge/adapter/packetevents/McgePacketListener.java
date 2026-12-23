@@ -48,6 +48,7 @@ public final class McgePacketListener implements PacketListener {
         public final AtomicLong badResponses = new AtomicLong();
         public final AtomicLong attestBytes = new AtomicLong();
         public final AtomicLong observations = new AtomicLong();
+        public final AtomicLong orderCancelled = new AtomicLong();
     }
 
     public interface SessionResolver {
@@ -169,6 +170,11 @@ public final class McgePacketListener implements PacketListener {
             Observation.Kind k = a.contains("START") ? Observation.Kind.DIG_START
                     : a.contains("FINISH") ? Observation.Kind.DIG_FINISH
                     : a.contains("CANCEL") ? Observation.Kind.DIG_CANCEL : null;
+            if (!s.checkState().order.accept(w.getSequence())) {
+                stats.orderCancelled.incrementAndGet();
+                event.setCancelled(true);
+                return;
+            }
             if (k != null) {
                 stats.observations.incrementAndGet();
                 sinkCancel = sink.onObservation(s, Observation.simple(k, now, w.getSequence(), a));
@@ -179,6 +185,11 @@ public final class McgePacketListener implements PacketListener {
         // ---- 放置 ----
         else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement w = new WrapperPlayClientPlayerBlockPlacement(event);
+            if (!s.checkState().order.accept(w.getSequence())) {
+                stats.orderCancelled.incrementAndGet();
+                event.setCancelled(true);
+                return;
+            }
             stats.observations.incrementAndGet();
             sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.PLACE, now, w.getSequence(), null));
             meta = FrameMeta.normal(now).withFace(w.getFaceId()).withState(4);
