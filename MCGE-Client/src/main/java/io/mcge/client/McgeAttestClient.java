@@ -39,7 +39,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 (buf, value) -> buf.writeByteArray(value.data()),
                 buf -> new AttestPayload(buf.readByteArray(MAX)));
         public static final Type<AttestPayload> TYPE =
-                new Type<>(Identifier.fromNamespaceAndPath("mcge", "attest"), CODEC);
+                new Type<>(Identifier.fromNamespaceAndPath("mcge", "attest"));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -48,7 +48,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 (buf, value) -> buf.writeByteArray(value.data()),
                 buf -> new TelemetryPayload(buf.readByteArray(64)));
         public static final Type<TelemetryPayload> TYPE =
-                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry"), CODEC);
+                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry"));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -57,7 +57,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 (buf, value) -> buf.writeByteArray(value.data()),
                 buf -> new TelemetryRequestPayload(buf.readByteArray(64)));
         public static final Type<TelemetryRequestPayload> TYPE =
-                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry_req"), CODEC);
+                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry_req"));
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
