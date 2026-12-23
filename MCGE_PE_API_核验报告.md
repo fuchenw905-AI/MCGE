@@ -59,7 +59,7 @@
 | `PacketEvents.getAPI().getPlayerManager().sendPacket(player, packet)` / `receivePacket(...)` | https://docs.packetevents.com/sending-and-simulating-packets |
 | `PacketEventsSettings` 默认值：`kickOnPacketException=true`, `kickIfTerminated=true`, `reEncodeByDefault=true`, `timestampMode=MILLIS` | https://docs.packetevents.com/setup-when-bundling/tweaking-packetevents/ |
 
-## 3. 未核验 / 明确不写调用（B4 实机补齐）
+## 3. 未核验 / 明确不写调用（B8 仍留桩）
 
 | 项 | 状态 | 处理 |
 |---|---|---|
@@ -69,6 +69,10 @@
 | `ConnectionState` 枚举常量名 | 确认 `getConnectionState()` 存在，常量名未核验 | `stateOrdinal` 用包类型粗分，B4 精化 |
 | `kickOnPacketException=true` 与 MCGE 的 CANCEL 语义是否冲突 | 需实机 | B4 实测；必要时关掉，由 MCGE 自己决定压制 |
 | `PacketType` 在 1.21.11 下各常量的实际 id | 需实机 | 不写死数字，一律用枚举常量比较 |
+
+### 3.1 B8 云端实机编译结论
+GitHub Actions 的 `compileJava` 对 `packetevents-spigot:2.11.0` + `paper-api:1.21.11-R0.1-SNAPSHOT` 真实编译通过，适配层使用的 `PacketTypeCommon`、`WrapperPlayClientPlayerFlying.isFlying`、`getLocation()`、`hasPositionChanged()`、`getSequence()`、`getBlockFaceId()`、`getFaceId()`、`getCursorPosition()`、`getTarget()`、`WrapperPlayServerPluginMessage(String, byte[])`、`getPlayerManager().sendPacket` 等调用**均已由编译器验证**。
+B8 实机修过 2 个错误：`PacketTypeCommon` 缺 import、`byte[] data` 作用域。当前无编译错误，仅 6 条 deprecation warning（BukkitBanSink 的 `kickPlayer` / `BanList.Type.NAME`，属已知可接受）。
 
 ## 4. 沙盒限制（如实记录）
 - GitHub release 资产与 Maven 仓库在沙盒内返回 403，**PE jar 拿不到**
