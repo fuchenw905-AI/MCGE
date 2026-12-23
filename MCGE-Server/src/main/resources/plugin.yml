@@ -4,7 +4,7 @@ main: io.mcge.bukkit.McgePlugin
 api-version: 1.21
 author: MCGE
 description: MCGE 反作弊 · 信誉分级 + Netty 协议防火墙 + 分层检测
-depend: [PacketEvents]
+depend: [packetevents]
 softdepend: [LuckPerms, DiscordSRV, Geyser]
 
 commands:
