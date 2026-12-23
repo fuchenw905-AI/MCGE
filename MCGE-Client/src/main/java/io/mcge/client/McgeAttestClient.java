@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.nio.charset.StandardCharsets;
 
@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
  * 不免检、不免回拉、不免封、不作证据（D008）。
  *
  * 本文件按 1.21.11 **Mojang 官方映射**书写（build.gradle 用 loom.officialMojangMappings()）：
- *   CustomPacketPayload / Type / StreamCodec / RegistryFriendlyByteBuf / ResourceLocation
+ *   CustomPacketPayload / Type / StreamCodec / RegistryFriendlyByteBuf / Identifier
  * 与 Yarn 名（CustomPayload / Id / PacketCodec / RegistryByteBuf / Identifier）一一对应。
  */
 public final class McgeAttestClient implements ClientModInitializer {
@@ -39,7 +39,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 (buf, value) -> buf.writeByteArray(value.data()),
                 buf -> new AttestPayload(buf.readByteArray(MAX)));
         public static final Type<AttestPayload> TYPE =
-                new Type<>(ResourceLocation.fromNamespaceAndPath("mcge", "attest"), CODEC);
+                new Type<>(Identifier.fromNamespaceAndPath("mcge", "attest"), CODEC);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -48,7 +48,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 (buf, value) -> buf.writeByteArray(value.data()),
                 buf -> new TelemetryPayload(buf.readByteArray(64)));
         public static final Type<TelemetryPayload> TYPE =
-                new Type<>(ResourceLocation.fromNamespaceAndPath("mcge", "telemetry"), CODEC);
+                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry"), CODEC);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
@@ -57,7 +57,7 @@ public final class McgeAttestClient implements ClientModInitializer {
                 (buf, value) -> buf.writeByteArray(value.data()),
                 buf -> new TelemetryRequestPayload(buf.readByteArray(64)));
         public static final Type<TelemetryRequestPayload> TYPE =
-                new Type<>(ResourceLocation.fromNamespaceAndPath("mcge", "telemetry_req"), CODEC);
+                new Type<>(Identifier.fromNamespaceAndPath("mcge", "telemetry_req"), CODEC);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
 
