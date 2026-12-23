@@ -1,5 +1,6 @@
 package io.mcge.core;
 
+import io.mcge.check.CheckState;
 import io.mcge.config.McgeConfig;
 import io.mcge.firewall.NbtSanity;
 import io.mcge.firewall.PpsBudget;
@@ -23,6 +24,8 @@ public final class PlayerSession {
     private final ViolationView vl = new ViolationView();
     private final NbtSanity.Budget nbtBudget = new NbtSanity.Budget();
     private final PpsBudget ppsBudget = new PpsBudget();
+    /** L1/L2/L3 检测状态（纯内存，纯数学）。 */
+    private final CheckState checkState = new CheckState();
 
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
@@ -44,6 +47,7 @@ public final class PlayerSession {
     /** B3 L0：1 秒滑窗 PPS 计数。 */
     public PpsBudget ppsBudget() { return ppsBudget; }
     public McgeConfig cfg() { return cfg; }
+    public CheckState checkState() { return checkState; }
 
     /** 改档即撤销/启用降采样：帧容量随档位变化，多余旧帧从头部丢弃。 */
     public void tier(ReputationTier t) {
