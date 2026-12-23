@@ -79,6 +79,22 @@ dist/mcge-core-2.0.0.jar      → 已实机验证的纯抽象层（备用/内嵌
 
 ---
 
+## 当前能力（B8 版）
+
+**12 类检测**：Fly / Speed / NoFall / Reach（含穿墙攻击）/ KillAura / AC（连点器、箱子秒偷）/ Timer / Blink / Scaffold / FastBreak（含 Nuker、穿墙破坏）/ NoSlow / Jesus。
+
+**完整处罚链**：SOFT → 告警 + 撤销信誉降采样；HARD → 回拉 → 10 分钟滑窗 5 次踢 → 7 天内 3 轮踢后封禁。三行封禁 reason 带案件短码，`/mcge case <短码>` 查服务端自证证据包。管理员实时收到「警告 / 回拉 / 踢出 / 封禁」广播。
+
+**协议级防火墙**：畸形包（NaN/溢出坐标/越界 face/非法实体 ID/cursor）、单包 >2 MiB、PPS >1500 熔断（5 秒窗口内所有入站包丢弃）、每秒累计 NBT >8 MiB、异常包序（重放/倒退/超长跳变）。
+
+**世界层**：主线程 `EntityDamageByEntityEvent` 算眼位真实距离 + `hasLineOfSight` 判穿墙攻击；`rayTraceBlocks` 判穿墙破坏/放置；传送自动重置检测状态防误判。
+
+**`/report` 加档**：60s 冷却 / 10min 去重 / 权重，通过后进 ESCALATED（全量 check + 阈值 ×0.82 + 帧历史 120）。**VERIFIED 只省开销，不免检。**
+
+⚠️ **默认灰度是 D（会真踢真封）**。首次上线强烈建议先 `/mcge gray A` 观察半天，确认误报可接受再 `/mcge gray D`。
+
+`/mcge status` 看包数 / 观测数 / 结论数 / HARD / 案件 / 熔断 / 包序异常 / 三档会话分布；`/mcge gray <A|B|C|D>` 随时回退。
+
 ## 已实机验证的部分（本沙盒）
 
 - `MCGE/` 抽象层 + 客户端零依赖 Codec/Mac **实机编译通过**
