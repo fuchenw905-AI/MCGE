@@ -3,6 +3,7 @@ package io.mcge.bukkit;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPluginMessage;
 import io.mcge.adapter.packetevents.AttestationDispatch;
+import io.mcge.adapter.packetevents.McgePacketListener;
 import io.mcge.core.PlayerSession;
 import io.mcge.reputation.AttestationChallenge;
 import io.mcge.reputation.AttestationCodec;
@@ -26,6 +27,8 @@ public final class PlayAttestationDispatch implements AttestationDispatch {
     private final String channel;
     private final SessionRegistry registry;
     private final McgePlugin plugin;
+    /** D037：告警限流，防止任何意外路径下每包打一条 warning 撑爆日志。 */
+    private final java.util.Map<java.util.UUID, Long> lastAlert = new java.util.concurrent.ConcurrentHashMap<>();
 
     public PlayAttestationDispatch(McgePlugin plugin, String channel, SessionRegistry registry) {
         this.plugin = plugin;
@@ -67,7 +70,13 @@ public final class PlayAttestationDispatch implements AttestationDispatch {
     @Override
     public void onBreaker(PlayerSession s, String checkId) {
         // 熔断只做告警，不进判决链、不踢不封（铁律 5）；加档已由 FirewallPipeline 完成
-        plugin.getLogger().warning("[MCGE] L0 熔断: " + s.uuid() + " / " + checkId);
+        long now = System.currentTimeMillis();
+        Long last = lastAlert.get(s.uuid());
+        if (last == null || now - last > McgePacketListener.BREAKER_HOLD_MS) {
+            plugin.getLogger().warning("[MCGE] L0 熔断: " + s.uuid() + " / " + checkId
+                    + "（5 秒内入站包全部丢弃）");
+            lastAlert.put(s.uuid(), now);
+        }
         requestTelemetry(s);
     }
 
