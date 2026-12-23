@@ -40,7 +40,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1m
+BUILD SUCCESSFUL in 46s
 9 actionable tasks: 9 executed
 
 ===== /tmp/mcge-server.log =====
@@ -86,5 +86,5 @@ Daemon will be stopped at the end of the build
 > Task :build
 > Task :dist
 
-BUILD SUCCESSFUL in 27s
+BUILD SUCCESSFUL in 23s
 5 actionable tasks: 4 executed, 1 up-to-date
