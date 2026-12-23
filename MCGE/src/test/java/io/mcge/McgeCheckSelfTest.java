@@ -229,6 +229,45 @@ public final class McgeCheckSelfTest {
             return hb >= ha;
         });
 
+        test("穿墙攻击 -> Reach HARD", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s, Observation.attack(T, 3.0, 0, 7, true)), "Reach", Verdict.HARD);
+        });
+
+        test("贴身穿墙攻击不误判", () -> {
+            PlayerSession s = s();
+            List<Finding> fs = suite.evaluate(s, Observation.attack(T, 1.0, 0, 7, true));
+            for (Finding f : fs) if (f.checkId.equals("Reach") && f.verdict == Verdict.HARD) return false;
+            return true;
+        });
+
+        test("穿墙破坏 -> FastBreak SOFT", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s,
+                    Observation.simple(Observation.Kind.DIG_FINISH, T, 0, null, true)),
+                    "FastBreak", Verdict.SOFT);
+        });
+
+        test("穿墙放置 -> Scaffold SOFT", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s,
+                    Observation.simple(Observation.Kind.PLACE, T, 0, null, true)),
+                    "Scaffold", Verdict.SOFT);
+        });
+
+        test("包序守卫：单调放行 / 重放倒退拒绝", () -> {
+            io.mcge.check.PacketOrderGuard g = new io.mcge.check.PacketOrderGuard();
+            return g.accept(1) && g.accept(2) && g.accept(5)
+                    && !g.accept(5) && !g.accept(3) && !g.accept(-1)
+                    && !g.accept(200) && g.violations() == 4;
+        });
+
+        test("包序守卫 reset 后重新接受", () -> {
+            io.mcge.check.PacketOrderGuard g = new io.mcge.check.PacketOrderGuard();
+            g.accept(10); g.reset();
+            return g.accept(1) && g.violations() == 0;
+        });
+
         test("重复结论被抑制，不刷屏", () -> {
             PlayerSession s = s();
             int n = 0;
