@@ -37,5 +37,5 @@ ban:                          # B4 已实装
   reasonLine2: "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code}"
   reasonLine3: "优化反作弊是一个漫长的过程 请积极配合"
 
-gray:                         # B4 灰度开关
-  stage: A                    # A=只告警 B=开setback C=开踢 D=开封
+gray:                         # B4 灰度开关（B7 起默认 D：全部动作开放）
+  stage: D                    # A=只告警 B=开setback C=开踢 D=开封；可 /mcge gray A 退回
