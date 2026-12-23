@@ -17,6 +17,7 @@ import io.mcge.reputation.AttestationService;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 唯一触碰 PacketEvents 的监听器（D016）。
@@ -27,10 +28,27 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * 线程：PE 的 PacketReceiveEvent 在网络线程触发，因此这里只做
  * 「提取元数据 → 纯计算判据 → setCancelled」，绝不调用 Bukkit 世界 API（铁律 3）。
+ *
+ * D037：熔断改为窗口式压制，并在包流中记录运行统计，供 /mcge status 观测。
  */
 public final class McgePacketListener implements PacketListener {
 
     private static final String ATTEST_CHANNEL = "mcge:attest";
+
+    /** 熔断窗口：期内所有入站包直接丢弃，不重复判据/告警/加档。 */
+    public static final long BREAKER_HOLD_MS = 5000L;
+
+    /** 运行统计（纯计数，无日志），避免"到底跑没跑"只能靠猜。 */
+    public static final class Stats {
+        public final AtomicLong packets = new AtomicLong();
+        public final AtomicLong cancelled = new AtomicLong();
+        public final AtomicLong breakers = new AtomicLong();
+        public final AtomicLong breakerHold = new AtomicLong();
+        public final AtomicLong challenges = new AtomicLong();
+        public final AtomicLong responses = new AtomicLong();
+        public final AtomicLong badResponses = new AtomicLong();
+        public final AtomicLong attestBytes = new AtomicLong();
+    }
 
     /** 惰性会话解析边界：适配层不认识 Bukkit 类型，用 Object 传递，由 Bukkit 侧实现。 */
     public interface SessionResolver {
@@ -43,6 +61,7 @@ public final class McgePacketListener implements PacketListener {
     private final AttestationService attestation;
     private final AttestationDispatch dispatch;
     private final SessionResolver resolver;
+    private final Stats stats = new Stats();
 
     /** 以 PE 的 User 对象为 key；User 由 event.getUser() 提供（已核验）。 */
     private final Map<Object, PlayerSession> sessions = new ConcurrentHashMap<>();
@@ -57,8 +76,11 @@ public final class McgePacketListener implements PacketListener {
         this.resolver = resolver;
     }
 
+    public Stats stats() { return stats; }
+
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        stats.packets.incrementAndGet();
         Object user = event.getUser();
         PlayerSession s = sessions.get(user);
 
@@ -70,6 +92,7 @@ public final class McgePacketListener implements PacketListener {
             s = resolver.resolve(user, player);
             if (s == null) return;                 // mcge.bypass 等豁免
             sessions.put(user, s);
+            stats.challenges.incrementAndGet();
             dispatch.sendChallenge(s, attestation.issue(s, AttestationProtocol.PHASE_PLAY_RETRY));
             return;                                 // 首帧只做绑定与挑战，不进 L0 判据
         }
@@ -79,11 +102,13 @@ public final class McgePacketListener implements PacketListener {
             WrapperPlayClientPluginMessage wrapper = new WrapperPlayClientPluginMessage(event);
             if (ATTEST_CHANNEL.equals(wrapper.getChannelName())) {
                 byte[] data = wrapper.getData();
+                stats.attestBytes.addAndGet(data.length);
                 try {
                     AttestationResponse r = AttestationCodec.decodeResponse(data);
-                    attestation.onResponse(s, r);
+                    if (attestation.onResponse(s, r)) stats.responses.incrementAndGet();
                 } catch (AttestationCodec.CodecException e) {
                     // 明确拒绝坏包，不静默吞异常；不踢不封，仅取消该包
+                    stats.badResponses.incrementAndGet();
                     event.setCancelled(true);
                 }
                 return;   // 应答包不进 L0 判据链
@@ -94,14 +119,27 @@ public final class McgePacketListener implements PacketListener {
         // 需要 WrapperConfigClientPluginMessage 的 getData()/getChannelName()，构造与方法签名
         // 尚未在官方 javadoc 核验，故此处不写调用。本地实机核验后补齐。
 
+        // ---- 熔断窗口：窗口内直接压制，不再走管线 / 不再打 warning ----
+        if (s.breaker().isActive(System.currentTimeMillis(), BREAKER_HOLD_MS)) {
+            stats.breakerHold.incrementAndGet();
+            event.setCancelled(true);
+            return;
+        }
+
         // ---- L0 前置协议防火墙 ----
         FrameMeta meta = extractMeta(event, wrapperOrNull(event));
         FirewallPipeline.FirewallResult r = firewall.evaluate(s, meta);
-        if (r.cancelPacket) event.setCancelled(true);
+        if (r.cancelPacket) {
+            stats.cancelled.incrementAndGet();
+            event.setCancelled(true);
+        }
 
         // CANCEL / BREAKER 均不进处罚链；BREAKER 已由 FirewallPipeline 内部
         // trip BreakerState 并 escalate(BREAKER)，此处不做 kick / ban（铁律 5）。
-        if (r.verdict == Verdict.BREAKER) dispatch.onBreaker(s, r.checkId);
+        if (r.verdict == Verdict.BREAKER) {
+            stats.breakers.incrementAndGet();
+            dispatch.onBreaker(s, r.checkId);
+        }
     }
 
     /** 由 Bukkit 侧在玩家退出时调用，回收会话。 */
@@ -112,7 +150,8 @@ public final class McgePacketListener implements PacketListener {
     /**
      * 从事件提取 L0 元数据。
      * 已知限制：event.getByteBuf() 返回 Object，其可读字节数的取法属 Netty 层实现细节，
-     * 未在 PE 官方 API 中核验 → rawBytes 暂用通道数据长度；通用路径列在核验报告「待实机」节。
+     * 未在 PE 官方 API 中核验 → 非 PLUGIN_MESSAGE 包 rawBytes 暂用保守默认值 64；
+     * 因此 MalformedPacketCheck 的坐标/实体 ID/NBT 判据当前不会由包流触发（诚实边界）。
      */
     private FrameMeta extractMeta(PacketReceiveEvent event, WrapperPlayClientPluginMessage pm) {
         long now = System.currentTimeMillis();
