@@ -1,5 +1,5 @@
 ===== /tmp/mcge-client.log =====
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.2.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
 [Incubating] Problems report is available at: file:///home/runner/work/MCGE/MCGE/MCGE-Client/build/reports/problems/problems-report.html
@@ -12,21 +12,20 @@ A problem occurred configuring root project 'mcge-attest'.
    > Could not resolve net.fabricmc:fabric-loom:1.19.7.
      Required by:
          buildscript of root project 'mcge-attest' > net.fabricmc.fabric-loom-remap:net.fabricmc.fabric-loom-remap.gradle.plugin:1.19-SNAPSHOT:20261201.160004-7
-      > Plugin net.fabricmc:fabric-loom:1.19.7 requires at least Gradle 9.8.0. This build uses Gradle 9.2.1.
+      > Dependency requires at least JVM runtime version 25. This build uses a Java 21 JVM.
 
 * Try:
-> Upgrade to at least Gradle 9.8.0. See the instructions at https://docs.gradle.org/9.2.1/userguide/upgrading_version_8.html#sub:updating-gradle.
-> Downgrade plugin net.fabricmc:fabric-loom:1.19.7 to an older version compatible with Gradle 9.2.1.
+> Run this build using a Java 25 or newer JVM.
 > Run with --stacktrace option to get the stack trace.
 > Run with --info or --debug option to get more log output.
-> Run with --scan to generate a Build Scan (powered by Develocity).
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
 > Get more help at https://help.gradle.org.
 
 Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
 
 You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
 
-For more on this, please refer to https://docs.gradle.org/9.2.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
 BUILD FAILED in 6s
 
@@ -73,5 +72,5 @@ Daemon will be stopped at the end of the build
 > Task :build
 > Task :dist
 
-BUILD SUCCESSFUL in 26s
+BUILD SUCCESSFUL in 27s
 5 actionable tasks: 4 executed, 1 up-to-date
