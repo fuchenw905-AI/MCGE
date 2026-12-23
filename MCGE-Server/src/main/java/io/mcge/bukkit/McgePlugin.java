@@ -51,7 +51,7 @@ public final class McgePlugin extends JavaPlugin implements Listener {
                 adapter.register();
                 adapter.configureSettings();
 
-                McgeCommand command = new McgeCommand(this, dispatch);
+                McgeCommand command = new McgeCommand(this, dispatch, listener);
                 // JavaPlugin#getCommand(String) 才是插件自身命令的取法；
                 // getPluginCommand 属于 Server/Bukkit，不在 JavaPlugin 上（Paper 1.21.11 编译实测）。
                 org.bukkit.command.PluginCommand mcge = getCommand("mcge");
