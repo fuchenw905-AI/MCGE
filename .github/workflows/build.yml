@@ -70,6 +70,12 @@ jobs:
           cd MCGE-Server
           gradle --no-daemon clean build dist > /tmp/mcge-server.log 2>&1 || { tail -100 /tmp/mcge-server.log; exit 1; }
 
+      - name: 安装 JDK 25（Loom 1.19 构建 JVM）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
       - name: 构建客户端模组
         run: |
           cd MCGE-Client
