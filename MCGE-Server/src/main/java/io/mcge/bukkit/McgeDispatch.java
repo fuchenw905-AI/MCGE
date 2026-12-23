@@ -2,6 +2,10 @@ package io.mcge.bukkit;
 
 import io.mcge.adapter.packetevents.AttestationDispatch;
 import io.mcge.adapter.packetevents.McgePacketListener;
+import io.mcge.check.CheckSink;
+import io.mcge.check.CheckSuite;
+import io.mcge.check.Finding;
+import io.mcge.check.Observation;
 import io.mcge.config.McgeConfig;
 import io.mcge.core.PlayerSession;
 import io.mcge.core.Verdict;
@@ -10,16 +14,23 @@ import io.mcge.render.BanReasonRenderer;
 import io.mcge.reputation.*;
 import io.mcge.schedule.DefaultReportScheduler;
 import io.mcge.verdict.*;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 /**
  * 装配与调度中心：把抽象层各组件接成一条链，供插件主类与命令调用。
  * 抽象层保持零 Bukkit 依赖，类型转换只发生在这里。
+ *
+ * B7：实现 CheckSink，把 L1/L2/L3 检测结论**真正送进处罚链**。
+ * 网络线程只跑纯数学判据；日志/广播/踢封一律排到主线程（铁律 3）。
  */
-public final class McgeDispatch implements McgePacketListener.SessionResolver {
+public final class McgeDispatch implements McgePacketListener.SessionResolver, CheckSink {
 
     private final McgeConfig cfg;
     private final McgePlugin plugin;
@@ -33,6 +44,10 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver {
     private final PunishmentChain chain;
     private final PlayAttestationDispatch sender;
     private final LongSupplier nowMs;
+    private final CheckSuite suite = new CheckSuite();
+    private final Map<String, Long> lastLog = new ConcurrentHashMap<>();
+    private volatile long findingsTotal;
+    private volatile long hardTotal;
 
     public McgeDispatch(McgeConfig cfg, McgePlugin plugin, LongSupplier nowMs) {
         this.cfg = cfg;
@@ -50,14 +65,11 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver {
                 new BukkitSetbackService(plugin), attestation, evidence);
         this.chain.stage(McgeConfigLoader.grayStage(plugin));
 
-        // L0 熔断 → 撤销 VERIFIED 降采样
         this.firewall.setAttestation(attestation);
-        // 加档时记 tier 变迁（case 证据包由 PunishmentChain 在 HARD 时开启）
         this.attestation.setEscalationListener((uuid, cause) ->
                 plugin.getLogger().info("[MCGE] 加档 " + uuid + " <- " + cause));
     }
 
-    /** 给 PE 监听器用的惰性解析：把 (User, Bukkit Player) 映射到抽象层会话。 */
     @Override
     public PlayerSession resolve(Object user, Object player) {
         if (!(player instanceof Player)) return null;
@@ -66,21 +78,96 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver {
         return registry.bindUser(user, p.getUniqueId());
     }
 
-    public void onLogout(UUID uuid, Object user) {
-        registry.remove(uuid, user);
+    public void onLogout(UUID uuid, Object user) { registry.remove(uuid, user); }
+
+    /** 主线程事件用：按 UUID 现取会话，没有就跳过。 */
+    public void onBukkitEvent(UUID uuid, Observation o) {
+        PlayerSession s = registry.byUuid(uuid);
+        if (s != null) onObservationMain(s, o);
     }
+
+    // ---------------- 检测入口 ----------------
+
+    @Override
+    public boolean onObservation(PlayerSession s, Observation o) {
+        List<Finding> fs = suite.evaluate(s, o);
+        if (fs.isEmpty()) return false;
+        boolean cancel = false;
+        for (Finding f : fs) if (f.verdict == Verdict.CANCEL) cancel = true;
+        // 结论排到主线程执行（踢/封/日志/广播都不在网络线程）
+        Bukkit.getScheduler().runTask(plugin, () -> applyFindings(s, fs));
+        return cancel;
+    }
+
+    @Override
+    public void onObservationMain(PlayerSession s, Observation o) {
+        List<Finding> fs = suite.evaluate(s, o);
+        if (!fs.isEmpty()) applyFindings(s, fs);
+    }
+
+    /** 主线程：渲染 → 判罚 → 告警 → 管理员通报。 */
+    private void applyFindings(PlayerSession s, List<Finding> fs) {
+        for (Finding f : fs) {
+            if (f.verdict == Verdict.CANCEL) continue;
+            findingsTotal++;
+            if (f.verdict == Verdict.HARD) hardTotal++;
+            renderer.note(s, f.checkId);
+            PunishmentAction a = chain.onVerdict(s, f.verdict, f.checkId, now());
+            String code = chain.lastCase(s.uuid());
+            String name = playerName(s.uuid());
+            if (!allowLog(s.uuid(), f.checkId, a)) continue;
+
+            String tag = a == PunishmentAction.BAN ? "封禁" : a == PunishmentAction.KICK ? "踢出"
+                    : a == PunishmentAction.SETBACK ? "回拉" : "警告";
+            String line = "[MCGE] " + tag + " " + name + " <- " + f.checkId
+                    + " / " + f.verdict + " / " + f.detail
+                    + (code.isEmpty() ? "" : " / 案件 #" + code);
+            if (a == PunishmentAction.BAN || a == PunishmentAction.KICK) plugin.getLogger().severe(line);
+            else plugin.getLogger().warning(line);
+            broadcast(line);
+        }
+    }
+
+    private boolean allowLog(UUID uuid, String checkId, PunishmentAction a) {
+        long gap = (a == PunishmentAction.BAN || a == PunishmentAction.KICK) ? 0 : 1000L;
+        long t = now();
+        String k = uuid + "|" + checkId;
+        Long last = lastLog.get(k);
+        if (gap > 0 && last != null && t - last < gap) return false;
+        lastLog.put(k, t);
+        if (lastLog.size() > 4096) lastLog.clear();
+        return true;
+    }
+
+    private void broadcast(String line) {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.hasPermission("mcge.admin")) p.sendMessage(line);
+        }
+    }
+
+    private String playerName(UUID uuid) {
+        Player p = Bukkit.getPlayer(uuid);
+        return p != null ? p.getName() : uuid.toString().substring(0, 8);
+    }
+
+    public long findingsTotal() { return findingsTotal; }
+    public long hardTotal() { return hardTotal; }
 
     /** /report 入口：冷却/去重/权重通过后撤销信誉，走最高检测（D015）；返回精确决策供命令层提示。 */
     public DefaultReportScheduler.Decision report(UUID reporter, UUID target, int weight) {
         DefaultReportScheduler.Decision d = reportScheduler.evaluate(reporter, target, weight, now());
         if (d.accepted()) {
             PlayerSession s = registry.byUuid(target);
-            if (s != null) attestation.escalate(s, EscalationCause.REPORT);
+            if (s != null) {
+                attestation.escalate(s, EscalationCause.REPORT);
+                plugin.getLogger().info("[MCGE] 举报加档 " + playerName(reporter) + " -> " + playerName(target)
+                        + "（最高检测：全量 check + 阈值收紧 + 帧历史 120）");
+            }
         }
         return d;
     }
 
-    /** 任意 check 的判决入口；SOFT 不进踢计数，HARD 走处罚链。 */
+    /** 兼容旧调用；SOFT 不进踢计数，HARD 走处罚链。 */
     public PunishmentAction onCheck(PlayerSession s, Verdict v, String checkId) {
         renderer.note(s, checkId);
         return chain.onVerdict(s, v, checkId, now());
