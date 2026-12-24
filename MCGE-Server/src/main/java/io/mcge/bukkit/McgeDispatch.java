@@ -46,6 +46,8 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
     private final LongSupplier nowMs;
     private final CheckSuite suite = new CheckSuite();
     private final Map<String, Long> lastLog = new ConcurrentHashMap<>();
+    private final java.io.File adminAuditFile;
+    private final Object auditLock = new Object();
     private volatile long findingsTotal;
     private volatile long hardTotal;
 
@@ -64,6 +66,7 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
         this.chain = new PunishmentChain(cfg, renderer, new BukkitBanSink(),
                 new BukkitSetbackService(plugin), attestation, evidence);
         this.chain.stage(McgeConfigLoader.grayStage(plugin));
+        this.adminAuditFile = new java.io.File(plugin.getDataFolder(), "mcge-admin-audit.log");
 
         this.firewall.setAttestation(attestation);
         this.attestation.setEscalationListener((uuid, cause) ->
@@ -78,10 +81,25 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
 
     public void onLogout(UUID uuid, Object user) { registry.remove(uuid, user); }
 
-    /** 主线程事件用：按 UUID 现取会话，没有就跳过。 */
+    /** 主线程事件用：按 UUID 现取会话，真 OP 免检。 */
     public void onBukkitEvent(UUID uuid, Observation o) {
         PlayerSession s = registry.byUuid(uuid);
-        if (s != null) onObservationMain(s, o);
+        if (s != null && !s.isExempt()) onObservationMain(s, o);
+    }
+
+    /**
+     * 主线程每秒同步权限态（网络线程零 Bukkit 调用）：
+     * 真 OP(服主) → 完全免检；LP admin 权限组 → 阈值收紧 + 独立审计日志；其余照常。
+     * 动态重算可覆盖中途 /op /deop 与 LP 组变更。
+     */
+    public void syncPrivileges() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            PlayerSession s = registry.byUuid(p.getUniqueId());
+            if (s == null) continue;
+            boolean op = p.isOp();
+            s.exempt(op);
+            s.adminTight(!op && p.hasPermission("mcge.admin"));
+        }
     }
 
     // ---------------- 检测入口 ----------------
@@ -113,6 +131,8 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
             PunishmentAction a = chain.onVerdict(s, f.verdict, f.checkId, now());
             String code = chain.lastCase(s.uuid());
             String name = playerName(s.uuid());
+            // LP admin 组：低等级(SOFT)结论也落独立审计日志，供服主事后查管理号行为
+            if (s.isAdminTight()) writeAdminAudit(s, f, a, code, name);
             if (!allowLog(s.uuid(), f.checkId, a)) continue;
 
             String tag = a == PunishmentAction.BAN ? "封禁" : a == PunishmentAction.KICK ? "踢出"
@@ -123,6 +143,20 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
             if (a == PunishmentAction.BAN || a == PunishmentAction.KICK) plugin.getLogger().severe(line);
             else plugin.getLogger().warning(line);
             broadcast(line);
+        }
+    }
+
+    /** 独立审计文件 mcge-admin-audit.log：不混入常规广播/控制台，不受日志限流影响。 */
+    private void writeAdminAudit(PlayerSession s, Finding f, PunishmentAction a,
+                                 String code, String name) {
+        String line = java.time.LocalDateTime.now()
+                + " | " + name + " | " + s.tier() + " | " + f.checkId
+                + " | " + f.verdict + " | " + f.detail + " | 动作=" + a
+                + (code.isEmpty() ? "" : " | 案件 #" + code);
+        synchronized (auditLock) {
+            try (java.io.FileWriter w = new java.io.FileWriter(adminAuditFile, true)) {
+                w.write(line + "\n");
+            } catch (Throwable ignored) { /* 审计失败不影响判罚链 */ }
         }
     }
 
@@ -153,6 +187,10 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
 
     /** /report 入口：冷却/去重/权重通过后撤销信誉，走最高检测（D015）；返回精确决策供命令层提示。 */
     public DefaultReportScheduler.Decision report(UUID reporter, UUID target, int weight) {
+        PlayerSession exemptTarget = registry.byUuid(target);
+        if (exemptTarget != null && exemptTarget.isExempt()) {
+            return new DefaultReportScheduler.Decision(false, DefaultReportScheduler.Reason.EXEMPT, 0);
+        }
         DefaultReportScheduler.Decision d = reportScheduler.evaluate(reporter, target, weight, now());
         if (d.accepted()) {
             PlayerSession s = registry.byUuid(target);
