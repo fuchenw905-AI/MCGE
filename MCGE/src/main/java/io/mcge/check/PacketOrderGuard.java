@@ -3,17 +3,23 @@ package io.mcge.check;
 /**
  * 协议级防火墙补充：**异常包序**检测（纯数学、零依赖、可单测）。
  *
- * Minecraft 1.19+ 的 PlayerDigging / PlayerBlockPlacement 带 sequence，
- * 原版客户端按收到服务端 ack 的顺序严格单调递增。注入挂伪造或重放包时
- * 常出现重复、倒退、超长跳变。本类只做不变量判断，返回是否应丢包。
+ * D042 实机修正：1.21.11 的 PLAYER_DIGGING 与 PLAYER_BLOCK_PLACEMENT
+ * 各自维护独立的 sequence 计数器，且同一次挖掘动作的 START / FINISH
+ * 可能携带相同 sequence。旧版用**一个全局守卫**并拒绝相等值，
+ * 导致 1378 个挖掘包里 688 个被误判丢包（diag ⑨/⑩ 实证）。
  *
- * 注意：不同包的 sequence 共用一个计数器，因此按"玩家会话"检查而非按包型。
- * 不做踢/封，CANCEL 由适配层直接 setCancelled，进 status 计数不进处罚链。
+ * 现在：
+ * - 按包型各自一个 Guard 实例（由 CheckState 持有两个）
+ * - **允许相等**（幂等重放不构成攻击面）
+ * - 只拒绝负数 / 明显倒退 / 超出放宽后的跳变上限
+ * - 跳变上限放宽到 1024（批量 ack、客户端重连后继续）
  */
 public final class PacketOrderGuard {
 
-    /** 允许的最大跳变（网络抖动/批量 ack 留出余量）。 */
-    private static final int MAX_JUMP = 64;
+    /** 放宽后的最大跳变；超过才视为异常。 */
+    private static final int MAX_JUMP = 1024;
+    /** 允许的倒退容差（客户端可能因 ack 乱序重发旧序号）。 */
+    private static final int BACKWARD_TOLERANCE = 8;
 
     private int last = Integer.MIN_VALUE;
     private int violations;
@@ -22,9 +28,13 @@ public final class PacketOrderGuard {
     public boolean accept(int sequence) {
         if (sequence < 0) { violations++; return false; }
         if (last == Integer.MIN_VALUE) { last = sequence; return true; }
-        if (sequence == last) { violations++; return false; }        // 重放
-        if (sequence < last) { violations++; return false; }          // 倒退
-        if (sequence - last > MAX_JUMP) { violations++; return false; } // 异常跳变
+        if (sequence == last) return true;                    // 幂等重放：放行
+        if (sequence < last) {
+            // 明显倒退才拒绝；小幅乱序容忍
+            if (last - sequence > BACKWARD_TOLERANCE) { violations++; return false; }
+            return true;
+        }
+        if (sequence - last > MAX_JUMP) { violations++; return false; }
         last = sequence;
         return true;
     }
