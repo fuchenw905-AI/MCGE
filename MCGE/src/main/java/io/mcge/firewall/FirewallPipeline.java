@@ -44,7 +44,7 @@ public final class FirewallPipeline {
             Verdict v = c.check(cfg, s, m);
             if (v == Verdict.BREAKER) {
                 s.breaker().trip(m.nowMs);
-                if (attestation != null) attestation.escalate(s, EscalationCause.BREAKER);
+                if (attestation != null && !s.isExempt()) attestation.escalate(s, EscalationCause.BREAKER);
                 return new FirewallResult(Verdict.BREAKER, c.id(), true);
             }
             if (v == Verdict.CANCEL) {
