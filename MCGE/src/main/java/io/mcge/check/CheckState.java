@@ -43,9 +43,12 @@ public final class CheckState {
     public double fallStartY;
     public int ascendTicks;
     public int steadyAirTicks;
+    public int jumpGraceTicks;   // 起跳后宽限帧，宽限内不判 Fly
+    public int stillAirTicks;    // 连续垂直静止帧数
 
     // 各动作滑窗
     public final Window posFrames = new Window();     // Timer / Blink
+    public final Window tickFrames = new Window();    // 1.21.11 CLIENT_TICK_END 心跳（D042）
     public final Window attacks = new Window();       // KillAura CPS
     public final Window swings = new Window();        // AC
     public final Window clicks = new Window();        // AC 间隔分布
@@ -71,8 +74,9 @@ public final class CheckState {
     // 抑制：同 check 连续刷屏（SOFT 每 4s、HARD 每 1.5s 各一次）
     public final java.util.Map<String, Long> lastReport = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** 协议级包序守卫（纯数学，不进处罚链）。 */
-    public final PacketOrderGuard order = new PacketOrderGuard();
+    /** 协议级包序守卫：按包型独立（D042，避免跨包型 sequence 互相污染）。 */
+    public final PacketOrderGuard digOrder = new PacketOrderGuard();
+    public final PacketOrderGuard placeOrder = new PacketOrderGuard();
 
     /** 是否允许该 check 在此刻再次上报；通过则登记时间。 */
     public boolean allow(String checkId, long now, long gapMs) {
@@ -85,9 +89,10 @@ public final class CheckState {
     public void reset() {
         hasLast = false; airTicks = 0; groundTicks = 0; predictedVy = 0;
         ascendTicks = 0; steadyAirTicks = 0; targetSwitches = 0;
-        posFrames.clear(); attacks.clear(); swings.clear(); clicks.clear();
+        jumpGraceTicks = 0; stillAirTicks = 0;
+        posFrames.clear(); tickFrames.clear(); attacks.clear(); swings.clear(); clicks.clear();
         places.clear(); digs.clear(); windows.clear(); rotations.clear();
-        lastReport.clear(); order.reset();
+        lastReport.clear(); digOrder.reset(); placeOrder.reset();
         lastPosMs = Long.MIN_VALUE; lastRotMs = Long.MIN_VALUE;
         lastAnyMs = Long.MIN_VALUE; lastAttackMs = Long.MIN_VALUE;
         digStartMs = Long.MIN_VALUE; lastDigSeq = -1;
