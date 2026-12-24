@@ -1,11 +1,11 @@
 # MCGE_PROGRESS · 收工卡
 
-> B1–B8 全部完成（2026-12-24）。本文件留作最终状态快照，无需再「继续」。
+> B1–B8 完成；B9（D040）为实机故障修复，2026-12-25 已交付，待用户 `/mcge diag` 回传结果。
 
 ## 最终产物
 | 文件 | 大小 | 用途 |
 |---|---|---|
-| `dist/MCGE-2.0.0.jar` | 108711 字节 / 95 项 | 服务端插件 → `plugins/` |
+| `dist/MCGE-2.0.0.jar` | 111469 字节 / 95 项 | 服务端插件 → `plugins/`（D040 修复版） |
 | `dist/mcge-attest-1.0.0.jar` | 15870 字节 | 1.21.11 Fabric 客户端 mod → `.minecraft/mods/` |
 | `MCGE_完整交付.zip` | 全套工程、文档、自检脚本、产物 | 归档 |
 
@@ -18,6 +18,13 @@
 - **世界层**：`hasLineOfSight` + `rayTraceBlocks` 服务端独立视线；传送重置防误判
 - **处罚链**：SOFT 告警+加档 → HARD 回拉 → 5 次踢 → 3 轮封；三行 reason 带案件短码；管理员广播；`/mcge status` / `case` / `vl` / `gray` / `rollback`
 - **默认灰度 D**（可 `/mcge gray A` 退回；首次上线建议先 A 观察）
+
+## B9 / D040 实机排查（当前重点）
+- 现象：彗星端全功能无感、1GB 日志、零警告/踢/封
+- 根因机制：PE `EventManager.callEvent` 对每个 listener 异常打 WARNING+堆栈并跳过该 listener
+- 已修：解耦 `getPlayer()` → `User#getUUID`；`onPacketReceive` 整体异常兜底限流；`/mcge diag` 链路自证；网络层 ATTACK 走 KillAura 判据
+- **下一步：替换 jar 重启 → `/mcge diag` → 把输出发回**，按 ⑧/①/④ 定位
+- 从 1GB 旧日志可 `grep "PacketEvents caught an unhandled exception" | head` 看异常类型交叉验证
 
 ## 验收
 Actions 云端全绿；136 自测、86+54+58+48+66 静态自检全过；双端密钥一致且沿用旧值。
