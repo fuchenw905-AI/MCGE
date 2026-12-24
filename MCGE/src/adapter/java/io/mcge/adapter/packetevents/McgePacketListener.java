@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.event.PacketListener;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.wrapper.play.client.*;
 import io.mcge.check.CheckSink;
@@ -21,6 +22,7 @@ import io.mcge.reputation.AttestationService;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -28,15 +30,20 @@ import java.util.concurrent.atomic.AtomicLong;
  * 唯一触碰 PacketEvents 的监听器（D016）。
  * 网络线程只做：提取元数据 → 纯计算判据 → setCancelled；绝不调用 Bukkit 世界 API（铁律 3）。
  *
- * B7：接入 L1/L2/L3 检测引擎（CheckSink），并把 FrameMeta 字段从真实包填充，
- * 让 L0 的畸形包 / 大 NBT / PPS 三个 check 真正由包流触发。
+ * D040 修复三处致命链路问题：
+ * 1. 不再依赖 `event.getPlayer()` 建立会话（PE 2.11.0 的 ProtocolPacketEvent#getPlayer
+ *    泛型方法在 configuration/早期 play 阶段返回 null）→ 直接取 User#getUUID 绑定。
+ * 2. 整个 onPacketReceive 包 try/catch 且**限流**打日志。PE 的 EventManager.callEvent
+ *    会 catch 每个 listener 的异常并打一条带完整堆栈的 WARNING 然后跳过该 listener；
+ *    未兜底时每包一条堆栈 = 1GB 日志 + 检测全程不执行。
+ * 3. 全链路计数（收包/绑定/各观测型/异常），供 /mcge diag 一条命令定位断点。
  */
 public final class McgePacketListener implements PacketListener {
 
     private static final String ATTEST_CHANNEL = "mcge:attest";
     public static final long BREAKER_HOLD_MS = 5000L;
-    /** 超过该字节数的自定义 payload 计入 NBT 累计预算（粗略但可证伪"暴力挂灌数据"）。 */
     private static final int NBT_LIKE_MIN = 8192;
+    private static final long EXC_LOG_GAP_MS = 10_000L;
 
     public static final class Stats {
         public final AtomicLong packets = new AtomicLong();
@@ -49,10 +56,34 @@ public final class McgePacketListener implements PacketListener {
         public final AtomicLong attestBytes = new AtomicLong();
         public final AtomicLong observations = new AtomicLong();
         public final AtomicLong orderCancelled = new AtomicLong();
+        public final AtomicLong boundSessions = new AtomicLong();
+        public final AtomicLong nullPlayerSkips = new AtomicLong();
+        public final AtomicLong exceptions = new AtomicLong();
+        public final Map<String, AtomicLong> byKind = new ConcurrentHashMap<>();
+        public volatile String lastException = "none";
+        private volatile long lastExcLogMs;
+
+        public void kind(String k) {
+            byKind.computeIfAbsent(k, x -> new AtomicLong()).incrementAndGet();
+        }
+        public boolean shouldLogException(long now) {
+            if (now - lastExcLogMs < EXC_LOG_GAP_MS) return false;
+            lastExcLogMs = now;
+            return true;
+        }
+        public String kinds() {
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, AtomicLong> e : byKind.entrySet()) {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(e.getKey()).append('=').append(e.getValue().get());
+            }
+            return sb.length() == 0 ? "none" : sb.toString();
+        }
     }
 
     public interface SessionResolver {
-        PlayerSession resolve(Object user, Object player);
+        /** uuid 由适配层从 User#getUUID 提取；不传 Bukkit Player，避免网络线程碰 Bukkit。 */
+        PlayerSession resolve(Object user, UUID uuid);
     }
 
     private final McgeConfig cfg;
@@ -63,12 +94,15 @@ public final class McgePacketListener implements PacketListener {
     private final CheckSink sink;
     private final Stats stats = new Stats();
     private final Map<Object, PlayerSession> sessions = new ConcurrentHashMap<>();
+    private final java.util.function.Consumer<String> exceptionLog;
 
     public McgePacketListener(McgeConfig cfg, FirewallPipeline firewall,
                               AttestationService attestation, AttestationDispatch dispatch,
-                              SessionResolver resolver, CheckSink sink) {
+                              SessionResolver resolver, CheckSink sink,
+                              java.util.function.Consumer<String> exceptionLog) {
         this.cfg = cfg; this.firewall = firewall; this.attestation = attestation;
         this.dispatch = dispatch; this.resolver = resolver; this.sink = sink;
+        this.exceptionLog = exceptionLog;
     }
 
     public Stats stats() { return stats; }
@@ -76,22 +110,40 @@ public final class McgePacketListener implements PacketListener {
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
         stats.packets.incrementAndGet();
+        try {
+            handle(event);
+        } catch (Throwable t) {
+            // 必须自己吞掉：让 PE 的 EventManager 打 WARNING+堆栈就是 1GB 日志的来源
+            stats.exceptions.incrementAndGet();
+            String desc = t.getClass().getName() + ": " + String.valueOf(t.getMessage());
+            stats.lastException = desc;
+            if (stats.shouldLogException(System.currentTimeMillis())) {
+                exceptionLog.accept("[MCGE] 监听器异常(已限流 10s/条, 计数=" + stats.exceptions.get()
+                        + ") " + desc);
+            }
+        }
+    }
+
+    private void handle(PacketReceiveEvent event) {
         Object user = event.getUser();
         PlayerSession s = sessions.get(user);
 
         if (s == null) {
-            Object player = event.getPlayer();
-            if (player == null || resolver == null) return;
-            s = resolver.resolve(user, player);
+            UUID uuid = userUuid(user);
+            if (uuid == null || resolver == null) { stats.nullPlayerSkips.incrementAndGet(); return; }
+            s = resolver.resolve(user, uuid);
             if (s == null) return;                 // mcge.bypass 等豁免
             sessions.put(user, s);
+            stats.boundSessions.incrementAndGet();
             stats.challenges.incrementAndGet();
             dispatch.sendChallenge(s, attestation.issue(s, AttestationProtocol.PHASE_PLAY_RETRY));
-            return;
+            return;   // 首帧只做绑定与挑战
         }
 
         long now = System.currentTimeMillis();
         PacketTypeCommon type = event.getPacketType();
+        String kind = String.valueOf(type);
+        stats.kind(kind);
         boolean sinkCancel = false;
         FrameMeta meta = null;
 
@@ -99,7 +151,6 @@ public final class McgePacketListener implements PacketListener {
         // 的 WrapperConfigClientPluginMessage 构造 / getData / getChannelName 未核验，
         // 故本版仍只走 play 首帧挑战；不猜测 API 签名。
 
-        // ---- 信誉应答通道 ----
         if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
             WrapperPlayClientPluginMessage w = new WrapperPlayClientPluginMessage(event);
             byte[] data = w.getData();
@@ -112,14 +163,12 @@ public final class McgePacketListener implements PacketListener {
                     stats.badResponses.incrementAndGet();
                     event.setCancelled(true);
                 }
-                return;   // 应答包不进 L0 判据链
+                return;
             }
-            // 其他自定义 payload：填充真实字节数 + 大包计入 NBT 预算
             meta = FrameMeta.normal(now).withRawBytes(data.length).withState(4);
             if (data.length > NBT_LIKE_MIN) meta = meta.withNbt(data.length);
         }
 
-        // ---- 位置 / 旋转（Flying 基类统一四种包）----
         if (WrapperPlayClientPlayerFlying.isFlying(type)) {
             WrapperPlayClientPlayerFlying w = new WrapperPlayClientPlayerFlying(event);
             boolean hp = w.hasPositionChanged(), hr = w.hasRotationChanged();
@@ -140,49 +189,42 @@ public final class McgePacketListener implements PacketListener {
             meta = FrameMeta.normal(now).withX(x).withY(y).withYaw(yaw).withState(4);
         }
 
-        // ---- 攻击 / 交互 ----
         else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity w = new WrapperPlayClientInteractEntity(event);
             int id = w.getEntityId();
-            String action = String.valueOf(w.getAction());
-            if (action.contains("ATTACK")) {
+            if ("ATTACK".equals(String.valueOf(w.getAction()))) {
                 stats.observations.incrementAndGet();
-                sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.SWING, now, id, action));
+                // 网络层无服务端距离：targetDist=-1，只跑 KillAura CPS / 多目标切换
+                sinkCancel = sink.onObservation(s, Observation.attack(now, -1, 0, id));
                 s.combat().noteCombat(now);
             }
             meta = FrameMeta.normal(now).withEntityId(id).withState(4);
-            if (w.getTarget().isPresent()) {
-                meta = meta.withCursor(w.getTarget().get().getX(), w.getTarget().get().getY(), w.getTarget().get().getZ());
-            }
         }
 
-        // ---- 挥手 ----
         else if (type == PacketType.Play.Client.ANIMATION) {
             stats.observations.incrementAndGet();
             sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.SWING, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
 
-        // ---- 挖掘 ----
         else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging w = new WrapperPlayClientPlayerDigging(event);
-            String a = String.valueOf(w.getAction());
-            Observation.Kind k = a.contains("START") ? Observation.Kind.DIG_START
-                    : a.contains("FINISH") ? Observation.Kind.DIG_FINISH
-                    : a.contains("CANCEL") ? Observation.Kind.DIG_CANCEL : null;
             if (!s.checkState().order.accept(w.getSequence())) {
                 stats.orderCancelled.incrementAndGet();
                 event.setCancelled(true);
                 return;
             }
+            String a = String.valueOf(w.getAction());
+            Observation.Kind k = a.contains("START") ? Observation.Kind.DIG_START
+                    : a.contains("FINISH") ? Observation.Kind.DIG_FINISH
+                    : a.contains("CANCEL") ? Observation.Kind.DIG_CANCEL : null;
             if (k != null) {
                 stats.observations.incrementAndGet();
                 sinkCancel = sink.onObservation(s, Observation.simple(k, now, w.getSequence(), a));
             }
-            meta = FrameMeta.normal(now).withFace(w.getBlockFaceId()).withState(4);
+            meta = FrameMeta.normal(now).withState(4);
         }
 
-        // ---- 放置 ----
         else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement w = new WrapperPlayClientPlayerBlockPlacement(event);
             if (!s.checkState().order.accept(w.getSequence())) {
@@ -192,13 +234,9 @@ public final class McgePacketListener implements PacketListener {
             }
             stats.observations.incrementAndGet();
             sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.PLACE, now, w.getSequence(), null));
-            meta = FrameMeta.normal(now).withFace(w.getFaceId()).withState(4);
-            if (w.getCursorPosition() != null) {
-                meta = meta.withCursor(w.getCursorPosition().getX(), w.getCursorPosition().getY(), w.getCursorPosition().getZ());
-            }
+            meta = FrameMeta.normal(now).withState(4);
         }
 
-        // ---- 能力 / 实体动作 / 窗口点击 ----
         else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
             WrapperPlayClientPlayerAbilities w = new WrapperPlayClientPlayerAbilities(event);
             sinkCancel = sink.onObservation(s,
@@ -206,26 +244,22 @@ public final class McgePacketListener implements PacketListener {
             meta = FrameMeta.normal(now).withState(4);
         }
         else if (type == PacketType.Play.Client.ENTITY_ACTION) {
-            sinkCancel = sink.onObservation(s,
-                    Observation.simple(Observation.Kind.ENTITY_ACTION, now, 0, null));
+            sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.ENTITY_ACTION, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
         else if (type == PacketType.Play.Client.CLICK_WINDOW) {
-            sinkCancel = sink.onObservation(s,
-                    Observation.simple(Observation.Kind.WINDOW_CLICK, now, 0, null));
+            sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.WINDOW_CLICK, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
 
         if (meta == null) meta = FrameMeta.normal(now).withState(4);
 
-        // ---- 熔断窗口：期内所有入站包直接压制 ----
         if (s.breaker().isActive(now, BREAKER_HOLD_MS)) {
             stats.breakerHold.incrementAndGet();
             event.setCancelled(true);
             return;
         }
 
-        // ---- L0 前置协议防火墙 ----
         FirewallPipeline.FirewallResult r = firewall.evaluate(s, meta);
         if (r.cancelPacket || sinkCancel) {
             stats.cancelled.incrementAndGet();
@@ -235,6 +269,13 @@ public final class McgePacketListener implements PacketListener {
             stats.breakers.incrementAndGet();
             dispatch.onBreaker(s, r.checkId);
         }
+    }
+
+    /** 从 PE User 取 UUID；任何实现差异都不抛异常，只返回 null 交给上层计数。 */
+    private UUID userUuid(Object user) {
+        if (!(user instanceof User)) return null;
+        try { return ((User) user).getUUID(); }
+        catch (Throwable t) { return null; }
     }
 
     public void detach(Object user) { sessions.remove(user); }
