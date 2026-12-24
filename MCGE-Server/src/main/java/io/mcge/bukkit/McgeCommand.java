@@ -48,6 +48,10 @@ public final class McgeCommand implements CommandExecutor {
         if (args.length == 0) { usage(sender); return true; }
 
         switch (args[0].toLowerCase()) {
+            case "diag":
+                diag(sender);
+                return true;
+
             case "status":
                 status(sender);
                 return true;
@@ -120,6 +124,32 @@ public final class McgeCommand implements CommandExecutor {
         }
     }
 
+    /** D040：一条命令定位"包流链路在哪断了"。 */
+    private void diag(CommandSender s) {
+        McgePacketListener.Stats st = listener.stats();
+        s.sendMessage("[MCGE 诊断] ①收包=" + st.packets.get()
+                + " ②绑定会话=" + st.boundSessions.get()
+                + " ③首帧跳过=" + st.nullPlayerSkips.get());
+        s.sendMessage("[MCGE 诊断] ④观测=" + st.observations.get()
+                + " ⑤结论=" + dispatch.findingsTotal() + " ⑥HARD=" + dispatch.hardTotal()
+                + " ⑦案件=" + dispatch.evidence().size());
+        s.sendMessage("[MCGE 诊断] ⑧监听器异常=" + st.exceptions.get()
+                + " 最近=" + st.lastException);
+        s.sendMessage("[MCGE 诊断] ⑨包型: " + st.kinds());
+        s.sendMessage("[MCGE 诊断] ⑩丢弃=" + st.cancelled.get()
+                + " 包序异常=" + st.orderCancelled.get()
+                + " 熔断=" + st.breakers.get() + " 压制=" + st.breakerHold.get());
+        s.sendMessage("[MCGE 诊断] 灰度=" + dispatch.chain().stage()
+                + " / 会话=" + dispatch.registry().all().size()
+                + " / 挑战=" + st.challenges.get() + " 应答=" + st.responses.get());
+        if (st.packets.get() == 0) s.sendMessage("→ ①=0：PE 监听器未注册成功，看启动日志");
+        else if (st.boundSessions.get() == 0) s.sendMessage("→ ②=0：User#getUUID 为空或会话被豁免");
+        else if (st.exceptions.get() > 0) s.sendMessage("→ ⑧>0：每包抛异常，看「最近=」定位");
+        else if (st.observations.get() == 0) s.sendMessage("→ ④=0：包型未被适配层识别，看⑨");
+        else if (dispatch.findingsTotal() == 0) s.sendMessage("→ ⑤=0：链路通但阈值未命中，属检测力度问题");
+        else s.sendMessage("→ 链路通，已有结论；若未踢封看灰度与 HARD 累计");
+    }
+
     private void status(CommandSender s) {
         McgePacketListener.Stats st = listener.stats();
         int verified = 0, standard = 0, escalated = 0;
@@ -138,6 +168,7 @@ public final class McgeCommand implements CommandExecutor {
                 + " (HARD=" + dispatch.hardTotal() + ") 案件=" + dispatch.evidence().size());
         s.sendMessage("[MCGE] 挑战=" + st.challenges.get() + " 有效应答=" + st.responses.get()
                 + " 坏应答=" + st.badResponses.get());
+        s.sendMessage("[MCGE] 监听器异常=" + st.exceptions.get() + " / " + st.lastException);
         s.sendMessage("[MCGE] 防火墙阈值 PPS=" + dispatch.cfg().firewall().ppsBreaker()
                 + " 单包=" + dispatch.cfg().firewall().maxRawBytes()
                 + " NBT/s=" + dispatch.cfg().firewall().nbtBytesPerSecond());
@@ -151,6 +182,6 @@ public final class McgeCommand implements CommandExecutor {
     }
 
     private void usage(CommandSender s) {
-        s.sendMessage("[MCGE] /mcge status | case <短码> | vl <玩家> | gray <A|B|C|D> | reload | rollback <分钟>");
+        s.sendMessage("[MCGE] /mcge diag | status | case <短码> | vl <玩家> | gray <A|B|C|D> | reload | rollback <分钟>");
     }
 }
