@@ -31,8 +31,12 @@ public final class CheckSuite {
     private static final int KA_CPS_SOFT = 12, KA_CPS_HARD = 18;
     private static final int PLACE_SOFT = 8, PLACE_HARD = 14;
     private static final int DIG_NUKER = 25;
-    private static final long FASTBREAK_SOFT_MS = 60L, FASTBREAK_HARD_MS = 20L;
     private static final long SOFT_GAP_MS = 4000L, HARD_GAP_MS = 1500L;
+    /** LP admin 权限组：阈值收紧系数（与 ESCALATED 的 0.82 可叠加）。 */
+    private static final double ADMIN_TIGHT = 0.85;
+    /** 原版起跳竖直初速；服务端预测必须在起跳帧赋值，否则正常跳跃被误判为持续上升。 */
+    private static final double JUMP_INITIAL_VY = 0.42;
+    private static final int JUMP_GRACE_TICKS = 6;
 
     private final List<Finding> empty = new ArrayList<>(0);
 
@@ -43,7 +47,7 @@ public final class CheckSuite {
         long now = o.nowMs;
         boolean escalated = s.tier() == ReputationTier.ESCALATED;
         boolean verified = s.tier() == ReputationTier.VERIFIED;
-        double tight = escalated ? 0.82 : 1.0;
+        double tight = (escalated ? 0.82 : 1.0) * (s.isAdminTight() ? ADMIN_TIGHT : 1.0);
         List<Finding> out = new ArrayList<>(3);
 
         // 0. 传送 / 会话重置：不产生任何判决
@@ -63,10 +67,8 @@ public final class CheckSuite {
             st.posFrames.add(now);
             boolean longGap = st.lastPosMs != Long.MIN_VALUE && now - st.lastPosMs > BLINK_GAP_MS;
 
-            // Timer：位置帧速率
-            int pps = st.posFrames.within(now, 1000);
-            if (pps > TIMER_HARD * tight) add(out, st, now, "Timer", Verdict.HARD, "位置帧/s=" + pps, HARD_GAP_MS);
-            else if (pps > TIMER_SOFT * tight) add(out, st, now, "Timer", Verdict.SOFT, "位置帧/s=" + pps, SOFT_GAP_MS);
+            // Timer：位置帧与 tick 心跳双窗口取 max（D042，1.21.11 CLIENT_TICK_END）
+            timer(out, st, now, tight, st.posFrames.within(now, 1000));
 
             // Blink：长时间静默后大位移
             if (longGap && horiz > BLINK_DIST) {
@@ -91,17 +93,26 @@ public final class CheckSuite {
                 st.airTicks = 0; st.ascendTicks = 0; st.predictedVy = 0;
                 st.fallStartY = o.y;
             } else {
+                boolean justLeftGround = st.groundTicks > 0;
                 st.groundTicks = 0;
                 st.airTicks++;
-                st.predictedVy = (st.predictedVy - g) * drag;
-                // Fly：空中长时间垂直静止
-                if (Math.abs(o.dy) < 0.004 && st.airTicks > 8) {
-                    add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.airTicks + " 帧", HARD_GAP_MS);
+                if (st.jumpGraceTicks > 0) st.jumpGraceTicks--;
+                // 起跳帧：赋原版初速，否则预测「一直下落」会把正常跳跃的上升段全判成异常上升
+                if (justLeftGround && o.dy > 0) {
+                    st.predictedVy = JUMP_INITIAL_VY;
+                    st.jumpGraceTicks = JUMP_GRACE_TICKS;
                 }
-                // Fly：持续上升
+                st.predictedVy = (st.predictedVy - g) * drag;
+                // Fly：连续垂直静止超过 12 帧（原版跳跃上升段约 6 帧，且有起跳宽限）
+                if (Math.abs(o.dy) < 0.004) st.stillAirTicks++;
+                else st.stillAirTicks = 0;
+                if (st.jumpGraceTicks == 0 && st.stillAirTicks > (int) (12 * tight)) {
+                    add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.stillAirTicks + " 帧", HARD_GAP_MS);
+                }
+                // Fly：持续上升（收紧后对 admin 组更严；原版跳跃上升段够不着 10 帧）
                 if (o.dy > 0 && Math.abs(o.dy - st.predictedVy) > 0.45) st.ascendTicks++;
                 else st.ascendTicks = 0;
-                if (st.ascendTicks > 3) {
+                if (st.jumpGraceTicks == 0 && st.ascendTicks > (int) (10 * tight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "持续上升 " + st.ascendTicks + " 帧", HARD_GAP_MS);
                 }
                 if (o.dy < 0 && st.fallStartY == 0) st.fallStartY = o.y;
@@ -177,10 +188,10 @@ public final class CheckSuite {
             st.swings.add(now);
             st.clicks.add(now);
             int cps = st.swings.within(now, 1000);
-            if (cps > CPS_HARD) add(out, st, now, "AC", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
-            else if (cps > CPS_SOFT) add(out, st, now, "AC", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
+            if (cps > CPS_HARD * tight) add(out, st, now, "AC", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
+            else if (cps > CPS_SOFT * tight) add(out, st, now, "AC", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
             // 联合判据：高 CPS + 间隔方差极小（单一方差不判挂，GLOSSARY）
-            if (cps > 10) {
+            if (cps > 10 * tight) {
                 double var = intervalVariance(st.clicks.last(20));
                 if (var < 2.0 && st.clicks.size() >= 16) {
                     add(out, st, now, "AC", Verdict.HARD, "间隔方差=" + fmt(var), HARD_GAP_MS);
@@ -206,12 +217,9 @@ public final class CheckSuite {
             if (dr > DIG_NUKER) {
                 add(out, st, now, "FastBreak", Verdict.HARD, "破坏/s=" + dr, HARD_GAP_MS);
             }
-            long d = st.digStartMs == Long.MIN_VALUE ? -1 : now - st.digStartMs;
-            if (d >= 0 && d < FASTBREAK_HARD_MS) {
-                add(out, st, now, "FastBreak", Verdict.HARD, "破坏耗时=" + d + "ms", HARD_GAP_MS);
-            } else if (d >= 0 && d < FASTBREAK_SOFT_MS * tight) {
-                add(out, st, now, "FastBreak", Verdict.SOFT, "破坏耗时=" + d + "ms", SOFT_GAP_MS);
-            }
+            // D043：禁用「START→FINISH 包间隔」判据。1.21.11 客户端瞬间破坏会让两包落在
+            // 同一毫秒批次，d≈0~1ms，正常挖几个方块必中 HARD；服务端本就拿不到真实挖掘耗时。
+            // FastBreak 只保留服务端自证的 Nuker 频率与穿墙视线判定。
             st.digStartMs = Long.MIN_VALUE;
         } else if (o.kind == Observation.Kind.DIG_CANCEL) {
             st.digStartMs = Long.MIN_VALUE;
@@ -249,11 +257,22 @@ public final class CheckSuite {
             }
         }
 
-        // 11. VERIFIED 降采样：只保留 HARD 与 CANCEL，丢弃本轮 SOFT（贵 check 的统计结论）
+        // 11. 1.21.11 客户端 tick 心跳：独立窗口判 Timer，不受位置包伪装影响
+        if (o.kind == Observation.Kind.TICK_END) {
+            st.tickFrames.add(now);
+            timer(out, st, now, tight, st.tickFrames.within(now, 1000));
+        }
+
+        // 12. VERIFIED 降采样：只保留 HARD 与 CANCEL，丢弃本轮 SOFT（贵 check 的统计结论）
         if (verified && !escalated && out.size() > 0) {
             out.removeIf(f -> f.verdict == Verdict.SOFT);
         }
         return out;
+    }
+
+    private static void timer(List<Finding> out, CheckState st, long now, double tight, int rate) {
+        if (rate > TIMER_HARD * tight) add(out, st, now, "Timer", Verdict.HARD, "帧/s=" + rate, HARD_GAP_MS);
+        else if (rate > TIMER_SOFT * tight) add(out, st, now, "Timer", Verdict.SOFT, "帧/s=" + rate, SOFT_GAP_MS);
     }
 
     private static void add(List<Finding> out, CheckState st, long now,
