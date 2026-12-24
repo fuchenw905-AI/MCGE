@@ -268,6 +268,24 @@ public final class McgeCheckSelfTest {
             return g.accept(1) && g.violations() == 0;
         });
 
+        test("网络层 ATTACK(-1 距离) 不误判 Reach", () -> {
+            PlayerSession s = s();
+            for (Finding f : suite.evaluate(s, Observation.attack(T, -1, 0, 7))) {
+                if (f.checkId.equals("Reach")) return false;
+            }
+            return true;
+        });
+
+        test("网络层高频 ATTACK -> KillAura", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 20; i++) {
+                for (Finding f : suite.evaluate(s, Observation.attack(T + i * 25L, -1, 0, i % 2)))
+                    if (f.checkId.equals("KillAura")) hit = true;
+            }
+            return hit;
+        });
+
         test("重复结论被抑制，不刷屏", () -> {
             PlayerSession s = s();
             int n = 0;
