@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class DefaultReportScheduler implements ReportScheduler {
 
     /** 拒绝原因，供命令层翻译成人话。 */
-    public enum Reason { OK, SELF, WEIGHT, COOLDOWN, DEDUP, NULL }
+    public enum Reason { OK, SELF, WEIGHT, COOLDOWN, DEDUP, NULL, EXEMPT }
 
     public static final class Decision {
         private final boolean accepted;
