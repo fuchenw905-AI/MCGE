@@ -143,18 +143,21 @@ public final class CheckSuite {
             st.attacks.add(now);
             s.combat().noteCombat(now);
             int cps = st.attacks.within(now, 1000);
-            // 穿墙攻击：服务端独立视线判定被方块阻挡，且不是贴身（贴身仍可能合法）
-            if (o.blocked && o.targetDist > 1.5) {
-                add(out, st, now, "Reach", Verdict.HARD,
-                        "穿墙攻击 距离=" + fmt(o.targetDist) + " 视线被阻挡", HARD_GAP_MS);
+            // targetDist < 0 = 网络层观测（无服务端距离），只跑 KillAura 判据
+            if (o.targetDist >= 0) {
+                // 穿墙攻击：服务端独立视线判定被方块阻挡，且不是贴身（贴身仍可能合法）
+                if (o.blocked && o.targetDist > 1.5) {
+                    add(out, st, now, "Reach", Verdict.HARD,
+                            "穿墙攻击 距离=" + fmt(o.targetDist) + " 视线被阻挡", HARD_GAP_MS);
+                }
+                if (o.targetDist > REACH_HARD * tight) {
+                    add(out, st, now, "Reach", Verdict.HARD, "距离=" + fmt(o.targetDist), HARD_GAP_MS);
+                } else if (o.targetDist > REACH_SOFT * tight) {
+                    add(out, st, now, "Reach", Verdict.SOFT, "距离=" + fmt(o.targetDist), SOFT_GAP_MS);
+                }
             }
-            if (o.targetDist > REACH_HARD * tight) {
-                add(out, st, now, "Reach", Verdict.HARD, "距离=" + fmt(o.targetDist), HARD_GAP_MS);
-            } else if (o.targetDist > REACH_SOFT * tight) {
-                add(out, st, now, "Reach", Verdict.SOFT, "距离=" + fmt(o.targetDist), SOFT_GAP_MS);
-            }
-            if (cps > KA_CPS_HARD) add(out, st, now, "KillAura", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
-            else if (cps > KA_CPS_SOFT) add(out, st, now, "KillAura", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
+            if (cps > KA_CPS_HARD * tight) add(out, st, now, "KillAura", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
+            else if (cps > KA_CPS_SOFT * tight) add(out, st, now, "KillAura", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
             if (st.lastTargetId != Integer.MIN_VALUE && st.lastTargetId != o.intValue) {
                 st.targetSwitches++;
                 st.lastTargetSwitchMs = now;
