@@ -63,7 +63,10 @@ public final class McgePlugin extends JavaPlugin implements Listener {
                 if (report != null) report.setExecutor(command);
                 Bukkit.getPluginManager().registerEvents(this, this);
 
-                Bukkit.getScheduler().runTaskTimer(this, dispatch::tick, 20L, 20L);
+                Bukkit.getScheduler().runTaskTimer(this, () -> {
+                    dispatch.tick();
+                    dispatch.syncPrivileges();
+                }, 20L, 20L);
 
                 getLogger().info("[MCGE] 2.0.0 已启用 / 灰度=" + dispatch.chain().stage()
                         + " / 通道=" + cfg.attest().channel()
@@ -92,6 +95,11 @@ public final class McgePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         dispatch.onLogout(e.getPlayer().getUniqueId(), null);
+    }
+
+    @EventHandler
+    public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        Bukkit.getScheduler().runTask(this, dispatch::syncPrivileges);
     }
 
     /** 主线程世界层：真实距离算 Reach，不受客户端上报坐标影响。 */
