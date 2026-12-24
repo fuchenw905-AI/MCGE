@@ -120,6 +120,7 @@ public final class McgeCommand implements CommandExecutor {
             case COOLDOWN:return "[MCGE] 举报冷却中，还需 " + (d.waitMs() / 1000 + 1) + " 秒";
             case DEDUP:   return "[MCGE] 你已举报过 " + target + "，还需 "
                     + (d.waitMs() / 1000 + 1) + " 秒才能再次举报同一人";
+            case EXEMPT:  return "[MCGE] 该账号由管理团队人工处理，请通过申诉交流群QQ:630601224 提交证据";
             default:      return "[MCGE] 举报无效";
         }
     }
