@@ -107,6 +107,12 @@ public final class McgePacketListener implements PacketListener {
 
     public Stats stats() { return stats; }
 
+    /** PE 2.11.0 已核验默认方法；断连时回收会话，避免 User 对象常驻内存。 */
+    @Override
+    public void onUserDisconnect(com.github.retrooper.packetevents.event.UserDisconnectEvent event) {
+        sessions.remove(event.getUser());
+    }
+
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
         stats.packets.incrementAndGet();
