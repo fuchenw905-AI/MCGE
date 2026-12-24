@@ -45,6 +45,12 @@ public final class McgePacketListener implements PacketListener {
     private static final int NBT_LIKE_MIN = 8192;
     private static final long EXC_LOG_GAP_MS = 10_000L;
 
+    /** OP 免检用的空 sink：L1/L2/L3 与处罚链全跳过，但 L0 防火墙/熔断照常执行。 */
+    private static final CheckSink EXEMPT_SINK = new CheckSink() {
+        @Override public boolean onObservation(PlayerSession s, Observation o) { return false; }
+        @Override public void onObservationMain(PlayerSession s, Observation o) { }
+    };
+
     public static final class Stats {
         public final AtomicLong packets = new AtomicLong();
         public final AtomicLong cancelled = new AtomicLong();
@@ -138,9 +144,10 @@ public final class McgePacketListener implements PacketListener {
             UUID uuid = userUuid(user);
             if (uuid == null || resolver == null) { stats.nullPlayerSkips.incrementAndGet(); return; }
             s = resolver.resolve(user, uuid);
-            if (s == null) return;                 // mcge.bypass 等豁免
+            if (s == null) return;                 // session 不可用
             sessions.put(user, s);
             stats.boundSessions.incrementAndGet();
+            if (s.isExempt()) return;              // 真 OP：跳过信誉挑战（L0 防火墙仍保留）
             stats.challenges.incrementAndGet();
             dispatch.sendChallenge(s, attestation.issue(s, AttestationProtocol.PHASE_PLAY_RETRY));
             return;   // 首帧只做绑定与挑战
@@ -152,6 +159,7 @@ public final class McgePacketListener implements PacketListener {
         stats.kind(kind);
         boolean sinkCancel = false;
         FrameMeta meta = null;
+        CheckSink checkSink = s.isExempt() ? EXEMPT_SINK : sink;
 
         // TODO(实机核验)：configuration 阶段 PacketType.Configuration.Client.PLUGIN_MESSAGE
         // 的 WrapperConfigClientPluginMessage 构造 / getData / getChannelName 未核验，
@@ -191,7 +199,7 @@ public final class McgePacketListener implements PacketListener {
             Observation o = Observation.movement(now, hp, hr, w.isOnGround(),
                     x, y, z, dx, dy, dz, yaw, pitch);
             stats.observations.incrementAndGet();
-            sinkCancel = sink.onObservation(s, o);
+            sinkCancel = checkSink.onObservation(s, o);
             meta = FrameMeta.normal(now).withX(x).withY(y).withYaw(yaw).withState(4);
         }
 
@@ -201,7 +209,7 @@ public final class McgePacketListener implements PacketListener {
             if ("ATTACK".equals(String.valueOf(w.getAction()))) {
                 stats.observations.incrementAndGet();
                 // 网络层无服务端距离：targetDist=-1，只跑 KillAura CPS / 多目标切换
-                sinkCancel = sink.onObservation(s, Observation.attack(now, -1, 0, id));
+                sinkCancel = checkSink.onObservation(s, Observation.attack(now, -1, 0, id));
                 s.combat().noteCombat(now);
             }
             meta = FrameMeta.normal(now).withEntityId(id).withState(4);
@@ -209,14 +217,15 @@ public final class McgePacketListener implements PacketListener {
 
         else if (type == PacketType.Play.Client.ANIMATION) {
             stats.observations.incrementAndGet();
-            sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.SWING, now, 0, null));
+            sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.SWING, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
 
         else if (type == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging w = new WrapperPlayClientPlayerDigging(event);
-            if (!s.checkState().order.accept(w.getSequence())) {
+            if (!s.checkState().digOrder.accept(w.getSequence())) {
                 stats.orderCancelled.incrementAndGet();
+                stats.cancelled.incrementAndGet();
                 event.setCancelled(true);
                 return;
             }
@@ -226,35 +235,42 @@ public final class McgePacketListener implements PacketListener {
                     : a.contains("CANCEL") ? Observation.Kind.DIG_CANCEL : null;
             if (k != null) {
                 stats.observations.incrementAndGet();
-                sinkCancel = sink.onObservation(s, Observation.simple(k, now, w.getSequence(), a));
+                sinkCancel = checkSink.onObservation(s, Observation.simple(k, now, w.getSequence(), a));
             }
             meta = FrameMeta.normal(now).withState(4);
         }
 
         else if (type == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement w = new WrapperPlayClientPlayerBlockPlacement(event);
-            if (!s.checkState().order.accept(w.getSequence())) {
+            if (!s.checkState().placeOrder.accept(w.getSequence())) {
                 stats.orderCancelled.incrementAndGet();
+                stats.cancelled.incrementAndGet();
                 event.setCancelled(true);
                 return;
             }
             stats.observations.incrementAndGet();
-            sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.PLACE, now, w.getSequence(), null));
+            sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.PLACE, now, w.getSequence(), null));
             meta = FrameMeta.normal(now).withState(4);
         }
 
         else if (type == PacketType.Play.Client.PLAYER_ABILITIES) {
             WrapperPlayClientPlayerAbilities w = new WrapperPlayClientPlayerAbilities(event);
-            sinkCancel = sink.onObservation(s,
+            sinkCancel = checkSink.onObservation(s,
                     Observation.simple(Observation.Kind.ABILITIES, now, w.isFlying() ? 1 : 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
         else if (type == PacketType.Play.Client.ENTITY_ACTION) {
-            sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.ENTITY_ACTION, now, 0, null));
+            sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.ENTITY_ACTION, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
         else if (type == PacketType.Play.Client.CLICK_WINDOW) {
-            sinkCancel = sink.onObservation(s, Observation.simple(Observation.Kind.WINDOW_CLICK, now, 0, null));
+            sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.WINDOW_CLICK, now, 0, null));
+            meta = FrameMeta.normal(now).withState(4);
+        }
+        else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
+            // 1.21.11 客户端每 tick 的心跳；不读内容，只喂 Timer 独立窗口（D042）
+            stats.observations.incrementAndGet();
+            sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.TICK_END, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
 
@@ -273,7 +289,7 @@ public final class McgePacketListener implements PacketListener {
         }
         if (r.verdict == Verdict.BREAKER) {
             stats.breakers.incrementAndGet();
-            dispatch.onBreaker(s, r.checkId);
+            if (!s.isExempt()) dispatch.onBreaker(s, r.checkId);
         }
     }
 
