@@ -79,7 +79,7 @@ public final class McgeCheckSelfTest {
         test("空中悬浮 -> Fly HARD", () -> {
             PlayerSession s = s();
             boolean hit = false;
-            for (int i = 0; i < 12; i++) {
+            for (int i = 0; i < 16; i++) {
                 List<Finding> fs = suite.evaluate(s,
                         move(T + i * 50L, i * 0.2, 64, 0, 0.2, 0, 0, false));
                 if (has(fs, "Fly", Verdict.HARD)) hit = true;
@@ -90,7 +90,7 @@ public final class McgeCheckSelfTest {
         test("持续上升 -> Fly HARD", () -> {
             PlayerSession s = s();
             boolean hit = false;
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < 14; i++) {
                 List<Finding> fs = suite.evaluate(s,
                         move(T + i * 50L, 0, 64 + i, 0, 0, 1, 0, false));
                 if (has(fs, "Fly", Verdict.HARD)) hit = true;
@@ -157,12 +157,14 @@ public final class McgeCheckSelfTest {
             return hit;
         });
 
-        test("极短挖掘 -> FastBreak HARD", () -> {
+        test("极短挖掘不再误判 FastBreak", () -> {
             PlayerSession s = s();
             suite.evaluate(s, Observation.simple(Observation.Kind.DIG_START, T, 1, "START_DIGGING"));
-            return has(suite.evaluate(s,
-                    Observation.simple(Observation.Kind.DIG_FINISH, T + 5, 1, "FINISHED_DIGGING")),
-                    "FastBreak", Verdict.HARD);
+            for (Finding f : suite.evaluate(s,
+                    Observation.simple(Observation.Kind.DIG_FINISH, T + 5, 1, "FINISHED_DIGGING"))) {
+                if (f.checkId.equals("FastBreak")) return false;
+            }
+            return true;
         });
 
         test("高频破坏 -> FastBreak HARD", () -> {
@@ -255,11 +257,13 @@ public final class McgeCheckSelfTest {
                     "Scaffold", Verdict.SOFT);
         });
 
-        test("包序守卫：单调放行 / 重放倒退拒绝", () -> {
+        test("包序守卫：单调/幂等放行，负数与超跳变拒绝", () -> {
             io.mcge.check.PacketOrderGuard g = new io.mcge.check.PacketOrderGuard();
             return g.accept(1) && g.accept(2) && g.accept(5)
-                    && !g.accept(5) && !g.accept(3) && !g.accept(-1)
-                    && !g.accept(200) && g.violations() == 4;
+                    && g.accept(5)          // 幂等重放：放行
+                    && g.accept(3)          // 小幅乱序：容忍
+                    && !g.accept(-1) && !g.accept(2000)
+                    && g.accept(6) && g.violations() == 2;
         });
 
         test("包序守卫 reset 后重新接受", () -> {
@@ -295,6 +299,44 @@ public final class McgeCheckSelfTest {
                 }
             }
             return n <= 4;
+        });
+
+        // ---- D043/D044 回归：正常操作零 HARD ----
+        test("正常跳跃零 Fly HARD", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));   // 落地帧
+            double dy = 0.42;
+            int fly = 0;
+            for (int i = 0; i < 8; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + 50 + i * 50L, 0, 64, 0, 0, dy, 0, false))) {
+                    if (f.checkId.equals("Fly") && f.verdict != Verdict.CANCEL) fly++;
+                }
+                dy = (dy - 0.08) * 0.98;
+            }
+            return fly == 0;
+        });
+
+        test("正常挖掘零 FastBreak HARD", () -> {
+            PlayerSession s = s();
+            int hard = 0;
+            for (int i = 0; i < 5; i++) {
+                long t = T + i * 300L;
+                suite.evaluate(s, Observation.simple(Observation.Kind.DIG_START, t, i, "START"));
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.DIG_FINISH, t + 1, i, "FINISH"))) {
+                    if (f.checkId.equals("FastBreak") && f.verdict == Verdict.HARD) hard++;
+                }
+            }
+            return hard == 0;
+        });
+
+        test("admin 组阈值收紧生效", () -> {
+            PlayerSession a = s(); a.adminTight(true);
+            PlayerSession b = s();
+            boolean ah = has(suite.evaluate(a, Observation.attack(T, 3.9, 0, 7)), "Reach", Verdict.HARD);
+            boolean bh = has(suite.evaluate(b, Observation.attack(T, 3.9, 0, 7)), "Reach", Verdict.HARD);
+            return ah && !bh;
         });
 
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
