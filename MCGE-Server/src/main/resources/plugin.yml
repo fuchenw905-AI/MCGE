@@ -21,8 +21,8 @@ permissions:
     description: 使用 /mcge 管理命令
     default: op
   mcge.bypass:
-    description: 跳过检测
-    default: false
+    description: 真OP(服主)完全免检；L0协议防火墙仍保留
+    default: op
   mcge.report:
     description: 使用 /report
     default: true
