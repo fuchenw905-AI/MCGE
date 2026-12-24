@@ -265,5 +265,36 @@ mod 只做 nonce 应答 + 轻量遥测（布尔与 hash 摘要，不传路径/�
 
 ---
 
+**D040 · 2026-12-25 · 实机反馈（彗星端）：1GB 日志 + 全程零触发；定位为监听器每包抛异常被 PE 吞掉**
+用户用彗星端测试：外挂全功能正常、关闭原版发包伪装仍无感、零警告/零踢/零封、日志 1GB。
+查 PE 2.11.0 `EventManager.callEvent` 源码确认根因机制：
+```java
+for (PacketListenerCommon listener : listeners) {
+  try { event.call(listener); }
+  catch (Exception t) {
+    PacketEvents.getAPI().getLogger().log(Level.WARNING,
+        "PacketEvents caught an unhandled exception while calling your listener.", t);
+  }
+}
+```
+即**监听器每抛一次异常，PE 打一条带完整堆栈的 WARNING 并跳过该监听器**。1GB 日志与"检测全程未执行"是同一现象的两面；不是阈值问题，加 check 无效。
+
+另查实两处结构缺陷：
+1. `ProtocolPacketEvent#getPlayer()` 是 `<T> T getPlayer()`，在 configuration / 早期 play 阶段返回 null；旧首帧分支 `if (player == null) return` 会导致 `sessions` 长期为空 → 所有包直接跳过。
+2. `PacketEventsAPI` 的 `eventManager` 是 `final`（init 不会替换），注册本身没问题；`CraftScheduler.runTask` 不检查调用线程，跨线程排队不是异常源。
+
+修复（云端重建、密钥沿用旧值，只需替换服务端 jar）：
+- **解耦 Bukkit Player**：`SessionResolver` 改 `resolve(Object user, UUID uuid)`；适配层从 `User#getUUID()` 取 UUID（已核验签名），网络线程零 Bukkit 调用；bypass 判断移到主线程 Bukkit 事件侧
+- **异常兜底限流**：`onPacketReceive` 整体 try/catch，按 10s/条限流打一行摘要（不含堆栈），`Stats.exceptions` + `lastException` 计数；杜绝 PE 代打 1GB 堆栈
+- **`/mcge diag`**：输出 ①收包 ②绑定会话 ③首帧跳过 ④观测 ⑤结论 ⑥HARD ⑦案件 ⑧异常+最近异常 ⑨包型分布 ⑩压制计数，并自动给出"断点在哪"的结论句
+- **网络层攻击不再当 SWING**：`INTERACT_ENTITY/ATTACK` 改发 `Observation.attack(now, -1, ...)`，`CheckSuite` 在 `targetDist < 0` 时跳过 Reach 距离判定、只跑 KillAura CPS / 多目标切换；ESCALATED 的 `tight=0.82` 也作用于 KillAura 阈值（此前 SOFT/HARD CPS 阈值未随加档收紧）
+- 顺手去掉 `getBlockFaceId()`/`getCursorPosition()`/`getTarget()` 等 wrapper 字段读取，减少异常面；`FrameMeta` 仍由真实包字段填充
+
+验收：Actions 全绿；138 自测（新增 2 项网络层 ATTACK）/ 86+54+58+48+66 静态自检全过；`MCGE-2.0.0.jar` 111469 字节 / 95 项。
+
+**待用户实机确认**：替换后重启 → `/mcge diag`。若 ⑧异常>0 直接看「最近=」即可精确定位；若 ①=0 则 PE 监听器注册失败；若 ④=0 看 ⑨包型。日志应不再膨胀。
+
+---
+
 ## 已被否掉 / 别再捡回来
 见 `MCGE_GLOSSARY.md` 的「明确不成立」章节。主要包括：黑名单式查外挂模组、mod 登录门禁、翻译键探测 100% 确认身份、服务端存封禁图对照、申诉「绝对准的截图」、包间隔方差小单独判挂、单次偏差直封。
