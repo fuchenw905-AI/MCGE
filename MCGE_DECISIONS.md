@@ -296,5 +296,44 @@ for (PacketListenerCommon listener : listeners) {
 
 ---
 
+**D041 · 2026-12-25 · `/mcge diag` 精确定位：SessionRegistry 的 `IllegalStateException: Recursive update`**
+用户回传诊断截图（D040 版）：
+```
+①收包=921 ②绑定会话=0 ③首帧跳过=5
+④观测=0 ⑤结论=0 ⑥HARD=0 ⑦案件=0
+⑧监听器异常=916 最近=java.lang.IllegalStateException: Recursive update
+⑨包型: none
+⑩丢弃=0 包序异常=0 熔断=0 压制=0
+灰度=D / 会话=0 / 挑战=0 应答=0
+```
+异常数 916 ≈ 收包 921、⑨包型 none、②=0，三者互相印证：**异常发生在 `stats.kind(type)` 之前、会话绑定阶段，且几乎每包一次**。
+
+根因（一行代码）：
+```java
+public PlayerSession create(UUID uuid) {
+    PlayerSession s = new PlayerSession(cfg, uuid, ...);
+    byUuid.put(uuid, s);          // ← 写同一个 map
+    return s;
+}
+public PlayerSession bindUser(Object user, UUID uuid) {
+    PlayerSession s = byUuid.computeIfAbsent(uuid, this::create);  // ← 同一个 map 的 mapping function
+    ...
+}
+```
+`ConcurrentHashMap.computeIfAbsent` 的 mapping function 内再 `put` 同一 map → JDK 抛 `IllegalStateException: Recursive update`。D040 的 try/catch 把它吞掉并限流打一行，所以日志不再膨胀、`diag` 能看到 ⑧，但**会话永远绑不上、检测一行都没执行**——完美解释"外挂全功能正常、零警告零踢零封"。
+
+修复（云端重建、密钥沿用旧值，只需替换服务端 jar）：
+- `create` 改纯构造不写 map；`bindUser` 改 `get` + `putIfAbsent`（原子、无递归）
+- `McgePacketListener` 补 `onUserDisconnect` 回收 `sessions`（已核验 PE 2.11.0 `UserDisconnectEvent#getUser()`），避免 User 对象常驻
+- 新增 `tools/verify_b9.py`：静态断言 + **真实回归**（把 SessionRegistry 与抽象层一起编译，跑 `bindUser` 1000 次不同 UUID，断言零异常 / 1000 会话），并检查 jar 内 class 常量池无 `computeIfAbsent`
+
+另核实：`CraftScheduler` 文档明确 "Adding to the tail is atomic"，`handle → addTask` 走 `AtomicReference<CraftTask> tail`，故网络线程调 `Bukkit.getScheduler().runTask` 排队主线程任务是**线程安全**的，不是第二个异常源；`PacketEventsAPI.eventManager` 为 `final`，注册本身无误。
+
+验收：Actions 全绿；138 自测 + 86/54/58/48/66/**B9** 静态与回归自检全过；`MCGE-2.0.0.jar` 111431 字节 / 95 项，class 常量池已无 `computeIfAbsent`、含 `putIfAbsent`。
+
+**预期实机**：替换重启后 `/mcge diag` 应为 ②≥1、⑧=0、⑨有包型、④观测随操作增长；之后才谈得上阈值命中与处罚链。待用户回传确认。
+
+---
+
 ## 已被否掉 / 别再捡回来
 见 `MCGE_GLOSSARY.md` 的「明确不成立」章节。主要包括：黑名单式查外挂模组、mod 登录门禁、翻译键探测 100% 确认身份、服务端存封禁图对照、申诉「绝对准的截图」、包间隔方差小单独判挂、单次偏差直封。
