@@ -27,6 +27,11 @@ public final class PlayerSession {
     /** L1/L2/L3 检测状态（纯内存，纯数学）。 */
     private final CheckState checkState = new CheckState();
 
+    /** 真 OP（服主）完全免检：跳过 L1/L2/L3、处罚链、信誉挑战与 /report 加档；L0 防火墙仍保留。 */
+    private volatile boolean exempt;
+    /** LP admin 权限组：阈值收紧 + SOFT 结论写独立审计日志（不免检）。 */
+    private volatile boolean adminTight;
+
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
         this.uuid = uuid;
@@ -48,6 +53,11 @@ public final class PlayerSession {
     public PpsBudget ppsBudget() { return ppsBudget; }
     public McgeConfig cfg() { return cfg; }
     public CheckState checkState() { return checkState; }
+
+    public boolean isExempt() { return exempt; }
+    public void exempt(boolean v) { this.exempt = v; }
+    public boolean isAdminTight() { return adminTight; }
+    public void adminTight(boolean v) { this.adminTight = v; }
 
     /** 改档即撤销/启用降采样：帧容量随档位变化，多余旧帧从头部丢弃。 */
     public void tier(ReputationTier t) {
