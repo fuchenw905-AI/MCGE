@@ -44,7 +44,7 @@ public final class McgeConfigLoader {
                 y.getInt("ban.kicksBeforeBan", 5),
                 y.getInt("ban.bansPerKickWindow", 3),
                 y.getLong("ban.kickWindowMs", 604_800_000L),
-                y.getString("ban.reasonLine2", "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code}"),
+                y.getString("ban.reasonLine2", "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code} / 申诉交流群QQ:630601224"),
                 y.getString("ban.reasonLine3", "优化反作弊是一个漫长的过程 请积极配合"));
 
         return new McgeConfig(attest, fw, rep, ban,
