@@ -6,7 +6,7 @@ public final class Observation {
     public enum Kind {
         POSITION, ROTATION, FLYING_FLAGS, ATTACK, SWING, CLICK,
         DIG_START, DIG_CANCEL, DIG_FINISH, PLACE, ABILITIES,
-        ENTITY_ACTION, KEEP_ALIVE, PONG, WINDOW_CLICK, TELEPORT
+        ENTITY_ACTION, KEEP_ALIVE, PONG, WINDOW_CLICK, TELEPORT, TICK_END
     }
 
     public final Kind kind;
