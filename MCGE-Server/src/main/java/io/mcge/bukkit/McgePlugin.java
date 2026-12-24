@@ -38,7 +38,8 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         dispatch = new McgeDispatch(cfg, this, System::currentTimeMillis);
         // dispatch 同时是 SessionResolver 与 CheckSink
         listener = new McgePacketListener(cfg, dispatch.firewall(), dispatch.attestation(),
-                dispatch.attestationDispatch(), dispatch, dispatch);
+                dispatch.attestationDispatch(), dispatch, dispatch,
+                msg -> getLogger().warning(msg));
         adapter = new PacketEventsAdapter(listener);
     }
 
