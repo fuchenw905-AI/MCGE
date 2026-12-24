@@ -70,12 +70,10 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
                 plugin.getLogger().info("[MCGE] 加档 " + uuid + " <- " + cause));
     }
 
+    /** D040：网络线程零 Bukkit 调用；bypass 在主线程 Bukkit 事件侧另行判断。 */
     @Override
-    public PlayerSession resolve(Object user, Object player) {
-        if (!(player instanceof Player)) return null;
-        Player p = (Player) player;
-        if (p.hasPermission("mcge.bypass")) return null;
-        return registry.bindUser(user, p.getUniqueId());
+    public PlayerSession resolve(Object user, UUID uuid) {
+        return uuid == null ? null : registry.bindUser(user, uuid);
     }
 
     public void onLogout(UUID uuid, Object user) { registry.remove(uuid, user); }
