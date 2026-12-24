@@ -1,11 +1,11 @@
 # MCGE_PROGRESS · 收工卡
 
-> B1–B8 完成；B9（D040）为实机故障修复，2026-12-25 已交付，待用户 `/mcge diag` 回传结果。
+> B1–B8 完成；B9 = 实机故障修复（D040 链路自证 → **D041 根因修复**），2026-12-25 已交付，待用户 `/mcge diag` 回传确认。
 
 ## 最终产物
 | 文件 | 大小 | 用途 |
 |---|---|---|
-| `dist/MCGE-2.0.0.jar` | 111469 字节 / 95 项 | 服务端插件 → `plugins/`（D040 修复版） |
+| `dist/MCGE-2.0.0.jar` | 111431 字节 / 95 项 | 服务端插件 → `plugins/`（**D041 根因修复版**） |
 | `dist/mcge-attest-1.0.0.jar` | 15870 字节 | 1.21.11 Fabric 客户端 mod → `.minecraft/mods/` |
 | `MCGE_完整交付.zip` | 全套工程、文档、自检脚本、产物 | 归档 |
 
@@ -19,11 +19,18 @@
 - **处罚链**：SOFT 告警+加档 → HARD 回拉 → 5 次踢 → 3 轮封；三行 reason 带案件短码；管理员广播；`/mcge status` / `case` / `vl` / `gray` / `rollback`
 - **默认灰度 D**（可 `/mcge gray A` 退回；首次上线建议先 A 观察）
 
-## B9 / D040 实机排查（当前重点）
+## B9 / D041 根因已修（当前重点：等确认）
+- D040 的 `/mcge diag` 回传：`①=921 ②=0 ⑧异常=916 最近=IllegalStateException: Recursive update ⑨包型=none`
+- **根因**：`SessionRegistry.bindUser` 用 `byUuid.computeIfAbsent(uuid, this::create)`，而 `create` 内部 `byUuid.put(uuid, s)` → 同一 ConcurrentHashMap 递归更新，每包抛异常被 D040 兜底吞掉 → 会话永远绑不上、检测零执行
+- **已修**：`create` 纯构造；`bindUser` 改 `get` + `putIfAbsent`；补 `onUserDisconnect` 回收；`tools/verify_b9.py` 真实回归 1000 次 bindUser
+- 核实 `CraftScheduler.handle → addTask` 走 AtomicReference tail，网络线程 `runTask` 排队主线程安全，非第二异常源
+- **下一步：替换 jar 重启 → `/mcge diag`**，预期 ②≥1、⑧=0、⑨有包型、④观测增长
+
+## B9 / D040 实机排查（历史）
 - 现象：彗星端全功能无感、1GB 日志、零警告/踢/封
 - 根因机制：PE `EventManager.callEvent` 对每个 listener 异常打 WARNING+堆栈并跳过该 listener
 - 已修：解耦 `getPlayer()` → `User#getUUID`；`onPacketReceive` 整体异常兜底限流；`/mcge diag` 链路自证；网络层 ATTACK 走 KillAura 判据
-- **下一步：替换 jar 重启 → `/mcge diag` → 把输出发回**，按 ⑧/①/④ 定位
+- 已完成：输出回传后由 D041 精确定位
 - 从 1GB 旧日志可 `grep "PacketEvents caught an unhandled exception" | head` 看异常类型交叉验证
 
 ## 验收
