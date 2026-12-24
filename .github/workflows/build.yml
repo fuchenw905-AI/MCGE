@@ -60,10 +60,11 @@ jobs:
           fi
           python3 tools/inject_secret.py "$KEY"
 
-      - name: 抽象层自测（109 项）
+      - name: 抽象层自测（141 项）
         run: |
           cd MCGE
-          gradle --no-daemon selfTest
+          gradle --no-daemon selfTest > /tmp/mcge-selftest.log 2>&1 || { tail -120 /tmp/mcge-selftest.log; exit 1; }
+          tail -8 /tmp/mcge-selftest.log
 
       - name: 构建服务端插件
         run: |
