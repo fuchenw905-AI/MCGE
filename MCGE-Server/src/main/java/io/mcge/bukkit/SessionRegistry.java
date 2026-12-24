@@ -15,14 +15,20 @@ public final class SessionRegistry {
 
     public SessionRegistry(McgeConfig cfg) { this.cfg = cfg; }
 
+    /** 纯构造，绝不写 map：曾在 computeIfAbsent 的 mapping function 里 put 同一个 CHM，
+     *  触发 `IllegalStateException: Recursive update`（D041 根因）。 */
     public PlayerSession create(UUID uuid) {
-        PlayerSession s = new PlayerSession(cfg, uuid, UUID.randomUUID().toString());
-        byUuid.put(uuid, s);
-        return s;
+        return new PlayerSession(cfg, uuid, UUID.randomUUID().toString());
     }
 
+    /** 网络线程调用：get + putIfAbsent 原子登记，mapping function 不碰任何 map。 */
     public PlayerSession bindUser(Object user, UUID uuid) {
-        PlayerSession s = byUuid.computeIfAbsent(uuid, this::create);
+        PlayerSession s = byUuid.get(uuid);
+        if (s == null) {
+            PlayerSession fresh = create(uuid);
+            PlayerSession prev = byUuid.putIfAbsent(uuid, fresh);
+            s = prev != null ? prev : fresh;
+        }
         byUser.put(user, s);
         return s;
     }
