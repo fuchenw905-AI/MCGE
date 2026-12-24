@@ -34,7 +34,7 @@ ban:                          # B4 已实装
   kicksBeforeBan: 5           # HARD 10 分钟滑窗累计 5 次 → 踢
   bansPerKickWindow: 3        # 7 天内踢累计 3 次 → 封
   kickWindowMs: 604800000     # 7 天
-  reasonLine2: "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code}"
+  reasonLine2: "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code} / 申诉交流群QQ:630601224"
   reasonLine3: "优化反作弊是一个漫长的过程 请积极配合"
 
 gray:                         # B4 灰度开关（B7 起默认 D：全部动作开放）
