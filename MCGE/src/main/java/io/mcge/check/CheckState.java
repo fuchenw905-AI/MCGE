@@ -45,6 +45,8 @@ public final class CheckState {
     public int steadyAirTicks;
     public int jumpGraceTicks;   // 起跳后宽限帧，宽限内不判 Fly
     public int stillAirTicks;    // 连续垂直静止帧数
+    public long lastMotionMs = Long.MIN_VALUE;  // 最近一次有效位移（区分 Fly 悬浮与登录插件冻结）
+    public int frozenTicks;      // 连续完全静止帧数
 
     // 各动作滑窗
     public final Window posFrames = new Window();     // Timer / Blink
@@ -90,6 +92,7 @@ public final class CheckState {
         hasLast = false; airTicks = 0; groundTicks = 0; predictedVy = 0;
         ascendTicks = 0; steadyAirTicks = 0; targetSwitches = 0;
         jumpGraceTicks = 0; stillAirTicks = 0;
+        lastMotionMs = Long.MIN_VALUE; frozenTicks = 0;
         posFrames.clear(); tickFrames.clear(); attacks.clear(); swings.clear(); clicks.clear();
         places.clear(); digs.clear(); windows.clear(); rotations.clear();
         lastReport.clear(); digOrder.reset(); placeOrder.reset();
