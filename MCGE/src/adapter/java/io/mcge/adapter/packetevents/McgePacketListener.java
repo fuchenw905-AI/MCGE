@@ -217,6 +217,8 @@ public final class McgePacketListener implements PacketListener {
         }
 
         else if (type == PacketType.Play.Client.ANIMATION) {
+            // D050：持矛时挥手=Jab 动画，开突进豁免窗口（Lunge 冲量紧随其后）
+            if (s.isSpearHeld()) s.noteSpearAction(now);
             stats.observations.incrementAndGet();
             sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.SWING, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
@@ -264,6 +266,12 @@ public final class McgePacketListener implements PacketListener {
             sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.WINDOW_CLICK, now, 0, null));
             meta = FrameMeta.normal(now).withState(4);
         }
+        else if (type == PacketType.Play.Client.PLAYER_INPUT) {
+            // D050：1.21.11 PLAYER_INPUT 携带输入状态，持矛时的突进/蓄力会伴随它
+            if (s.isSpearHeld()) s.noteSpearAction(now);
+            meta = FrameMeta.normal(now).withState(4);
+        }
+
         else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
             // 1.21.11 客户端每 tick 的心跳；不读内容，只喂 Timer 独立窗口（D042）
             stats.observations.incrementAndGet();
