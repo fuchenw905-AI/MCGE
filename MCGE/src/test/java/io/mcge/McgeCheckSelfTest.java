@@ -217,18 +217,11 @@ public final class McgeCheckSelfTest {
             return !soft && hard;
         });
 
-        test("ESCALATED 阈值收紧更早触发", () -> {
+        test("ESCALATED 收紧只作用于 Reach 距离", () -> {
             PlayerSession a = s(), b = s();
             b.tier(ReputationTier.ESCALATED);
-            int ha = 0, hb = 0;
-            for (int i = 0; i < 32; i++) {
-                long t = T + i * 10L;
-                for (Finding f : suite.evaluate(a, move(t, i * 0.1, 64, 0, 0.1, 0, 0, true)))
-                    if (f.checkId.equals("Timer")) ha++;
-                for (Finding f : suite.evaluate(b, move(t, i * 0.1, 64, 0, 0.1, 0, 0, true)))
-                    if (f.checkId.equals("Timer")) hb++;
-            }
-            return hb >= ha;
+            return !has(suite.evaluate(a, Observation.attack(T, 3.8, 0, 7)), "Reach", Verdict.HARD)
+                    && has(suite.evaluate(b, Observation.attack(T, 3.8, 0, 7)), "Reach", Verdict.HARD);
         });
 
         test("穿墙攻击 -> Reach HARD", () -> {
@@ -377,6 +370,53 @@ public final class McgeCheckSelfTest {
                 if (has(fs, "Fly", Verdict.HARD)) hit = true;
             }
             return hit;
+        });
+
+        // ---- D047 回归：静止零结论 / 心跳超频不判 Timer / 加档不压 CPS 阈值 ----
+        test("挂机静止+心跳超频零结论", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 60; i++) {
+                long t = T + i * 20L;
+                if (!none(suite.evaluate(s,
+                        Observation.simple(Observation.Kind.TICK_END, t, 0, null)))) return false;
+            }
+            return true;
+        });
+
+        test("加档不把正常 20 帧/秒判 Timer", () -> {
+            PlayerSession s = s(); s.tier(ReputationTier.ESCALATED);
+            for (int i = 0; i < 25; i++) {
+                long t = T + i * 50L;
+                for (Finding f : suite.evaluate(s,
+                        move(t, i * 0.1, 64, 0, 0.1, 0, 0, true)))
+                    if (f.checkId.equals("Timer")) return false;
+            }
+            return true;
+        });
+
+        test("加档不把 20 CPS 判 AC HARD", () -> {
+            PlayerSession s = s(); s.tier(ReputationTier.ESCALATED);
+            for (int i = 0; i < 20; i++) {
+                long t = T + i * 50L;
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.SWING, t, 0, null)))
+                    if (f.checkId.equals("AC") && f.verdict == Verdict.HARD) return false;
+            }
+            return true;
+        });
+
+        test("静止后开始点击即恢复检测", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 40; i++)
+                suite.evaluate(s, Observation.simple(Observation.Kind.TICK_END, T + i * 20L, 0, null));
+            if (!s.isFrozenExempt()) return false;
+            boolean hit = false;
+            for (int i = 0; i < 30; i++) {
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.SWING, T + 1000 + i * 20L, 0, null)))
+                    if (f.checkId.equals("AC")) hit = true;
+            }
+            return hit && !s.isFrozenExempt();
         });
 
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
