@@ -31,6 +31,10 @@ public final class PlayerSession {
     private volatile boolean exempt;
     /** LP admin 权限组：阈值收紧 + SOFT 结论写独立审计日志（不免检）。 */
     private volatile boolean adminTight;
+    /** D046：入服宽限截止（毫秒时间戳），由适配层首帧设置。 */
+    private volatile long detectResumeAtMs;
+    /** D046：连续静止被判定为「登录插件冻结」，暂停检测直到出现有效位移。 */
+    private volatile boolean frozenExempt;
 
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
@@ -58,6 +62,11 @@ public final class PlayerSession {
     public void exempt(boolean v) { this.exempt = v; }
     public boolean isAdminTight() { return adminTight; }
     public void adminTight(boolean v) { this.adminTight = v; }
+
+    public long detectResumeAtMs() { return detectResumeAtMs; }
+    public void pauseUntil(long t) { this.detectResumeAtMs = t; }
+    public boolean isFrozenExempt() { return frozenExempt; }
+    public void frozenExempt(boolean v) { this.frozenExempt = v; }
 
     /** 改档即撤销/启用降采样：帧容量随档位变化，多余旧帧从头部丢弃。 */
     public void tier(ReputationTier t) {
