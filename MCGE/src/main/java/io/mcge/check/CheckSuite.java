@@ -48,10 +48,22 @@ public final class CheckSuite {
         boolean escalated = s.tier() == ReputationTier.ESCALATED;
         boolean verified = s.tier() == ReputationTier.VERIFIED;
         double tight = (escalated ? 0.82 : 1.0) * (s.isAdminTight() ? ADMIN_TIGHT : 1.0);
+        // D046：ESCALATED 的 ×0.82 不再压低移动静止类判据，切断「误判→加档→更紧→更多误判」正反馈
+        double moveTight = s.isAdminTight() ? ADMIN_TIGHT : 1.0;
         List<Finding> out = new ArrayList<>(3);
+        double motion = Math.abs(o.dx) + Math.abs(o.dy) + Math.abs(o.dz);
 
-        // 0. 传送 / 会话重置：不产生任何判决
-        if (o.kind == Observation.Kind.TELEPORT) { st.reset(); return empty; }
+        // 0. 传送 / 会话重置：不产生任何判决，并解除冻结豁免
+        if (o.kind == Observation.Kind.TELEPORT) { st.reset(); s.frozenExempt(false); return empty; }
+
+        // 0.1 D046：登录插件「未登录冻结」识别 + 入服宽限
+        // 登录类插件常把未登录玩家 setFlying/循环拉回原位，表现为「从未移动却一直在空中静止」，
+        // 旧版据此判 Fly 悬浮/上升 → SOFT/HARD 加档 → 阈值收紧 → 更多 HARD → 5 次踢 / 3 轮封。
+        if (s.isFrozenExempt()) {
+            if (motion > 0.01) { s.frozenExempt(false); st.reset(); }
+            else return empty;
+        }
+        if (now < s.detectResumeAtMs()) return empty;
 
         // 1. 协议层不变量（CANCEL 由适配层直接丢包）
         if (!finite(o.x) || !finite(o.y) || !finite(o.z) || !finite(o.yaw) || !finite(o.pitch)
@@ -64,6 +76,15 @@ public final class CheckSuite {
         // 2. 位置帧
         if (o.kind == Observation.Kind.POSITION) {
             double horiz = Math.hypot(o.dx, o.dz);
+            if (motion > 0.01) st.lastMotionMs = now;
+            // 连续完全静止 → 视为被登录插件冻结，暂停全部检测直到出现有效位移
+            if (motion <= 0.01) st.frozenTicks++; else st.frozenTicks = 0;
+            if (st.frozenTicks > s.cfg().detect().freezeFrames()) {
+                s.frozenExempt(true);
+                return empty;
+            }
+            boolean wasMoving = st.lastMotionMs != Long.MIN_VALUE
+                    && now - st.lastMotionMs < s.cfg().detect().recentMotionMs();
             st.posFrames.add(now);
             boolean longGap = st.lastPosMs != Long.MIN_VALUE && now - st.lastPosMs > BLINK_GAP_MS;
 
@@ -106,13 +127,13 @@ public final class CheckSuite {
                 // Fly：连续垂直静止超过 12 帧（原版跳跃上升段约 6 帧，且有起跳宽限）
                 if (Math.abs(o.dy) < 0.004) st.stillAirTicks++;
                 else st.stillAirTicks = 0;
-                if (st.jumpGraceTicks == 0 && st.stillAirTicks > (int) (12 * tight)) {
+                if (wasMoving && st.jumpGraceTicks == 0 && st.stillAirTicks > (int) (12 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.stillAirTicks + " 帧", HARD_GAP_MS);
                 }
                 // Fly：持续上升（收紧后对 admin 组更严；原版跳跃上升段够不着 10 帧）
                 if (o.dy > 0 && Math.abs(o.dy - st.predictedVy) > 0.45) st.ascendTicks++;
                 else st.ascendTicks = 0;
-                if (st.jumpGraceTicks == 0 && st.ascendTicks > (int) (10 * tight)) {
+                if (wasMoving && st.jumpGraceTicks == 0 && st.ascendTicks > (int) (10 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "持续上升 " + st.ascendTicks + " 帧", HARD_GAP_MS);
                 }
                 if (o.dy < 0 && st.fallStartY == 0) st.fallStartY = o.y;
