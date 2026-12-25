@@ -27,7 +27,9 @@ public final class CheckSuite {
     private static final long BLINK_GAP_MS = 1000L;
     private static final int TIMER_SOFT = 27, TIMER_HARD = 35;  // 位置帧/秒（原版 20）
     private static final double REACH_SOFT = 3.25, REACH_HARD = 4.5;
-    private static final int CPS_SOFT = 15, CPS_HARD = 22;
+    // D048：原版按住左键挖掘时每 tick 发一次挥手包(~20 CPS)，阈值必须高于该速率
+    private static final int CPS_SOFT = 20, CPS_HARD = 28;
+    private static final int CPS_PERFECT = 24;
     private static final int KA_CPS_SOFT = 12, KA_CPS_HARD = 18;
     private static final int PLACE_SOFT = 8, PLACE_HARD = 14;
     private static final int DIG_NUKER = 25;
@@ -131,7 +133,10 @@ public final class CheckSuite {
                 // Fly：连续垂直静止超过 12 帧（原版跳跃上升段约 6 帧，且有起跳宽限）
                 if (Math.abs(o.dy) < 0.004) st.stillAirTicks++;
                 else st.stillAirTicks = 0;
-                if (wasMoving && st.jumpGraceTicks == 0 && st.stillAirTicks > (int) (12 * moveTight)) {
+                // D048：只有「服务端预测应下落、客户端却报告垂直静止」才是反重力悬浮。
+                // 摔落/落地/边缘碰撞时 predictedVy 会被清零或客户端报 onGround，不再误判 Fly。
+                if (wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                        && st.stillAirTicks > (int) (12 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.stillAirTicks + " 帧", HARD_GAP_MS);
                 }
                 // Fly：持续上升（收紧后对 admin 组更严；原版跳跃上升段够不着 10 帧）
@@ -210,15 +215,21 @@ public final class CheckSuite {
 
         // 5. 挥手 / 点击（AutoClicker）
         if (o.kind == Observation.Kind.SWING || o.kind == Observation.Kind.CLICK) {
-            st.swings.add(now);
-            st.clicks.add(now);
+            // D048：1.21.x 原版按住左键挖掘方块时客户端每 tick 发送 ANIMATION(挥手)，
+            // 速率恰好约 20 CPS；这不是连点器点击。挖掘上下文内的挥手不进 AC 统计窗口。
+            boolean miningSwing = o.kind == Observation.Kind.SWING
+                    && st.lastDigMs != Long.MIN_VALUE && now - st.lastDigMs < 1000;
+            if (!miningSwing) {
+                st.swings.add(now);
+                st.clicks.add(now);
+            }
             int cps = st.swings.within(now, 1000);
             if (cps > CPS_HARD * moveTight) add(out, st, now, "AC", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
             else if (cps > CPS_SOFT * moveTight) add(out, st, now, "AC", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
             // 联合判据：高 CPS + 间隔方差极小（单一方差不判挂，GLOSSARY）
             // D047：原版挥手由 tick 驱动，间隔本就极规律（方差小是 vanilla 特征），
             // 故「完美间隔」必须与接近自动点击器级别的 CPS 联合，低 CPS 永不触发。
-            if (cps > 20 * moveTight) {
+            if (cps > CPS_PERFECT * moveTight) {
                 double var = intervalVariance(st.clicks.last(20));
                 if (var < 2.0 && st.clicks.size() >= 16) {
                     add(out, st, now, "AC", Verdict.HARD, "间隔方差=" + fmt(var), HARD_GAP_MS);
@@ -229,11 +240,13 @@ public final class CheckSuite {
 
         // 6. 挖掘（FastBreak / Nuker）
         if (o.kind == Observation.Kind.DIG_START) {
+            st.lastDigMs = now;
             st.digStartMs = now; st.lastDigSeq = o.intValue; st.digs.add(now);
             if (st.digs.within(now, 1000) > DIG_NUKER) {
                 add(out, st, now, "FastBreak", Verdict.HARD, "挖掘频率=" + st.digs.within(now, 1000), HARD_GAP_MS);
             }
         } else if (o.kind == Observation.Kind.DIG_FINISH) {
+            st.lastDigMs = now;
             // 穿墙破坏：服务端视线被阻挡
             if (o.blocked) {
                 add(out, st, now, "FastBreak", Verdict.SOFT, "穿墙破坏（视线被阻挡）", SOFT_GAP_MS);
@@ -249,6 +262,7 @@ public final class CheckSuite {
             // FastBreak 只保留服务端自证的 Nuker 频率与穿墙视线判定。
             st.digStartMs = Long.MIN_VALUE;
         } else if (o.kind == Observation.Kind.DIG_CANCEL) {
+            st.lastDigMs = now;
             st.digStartMs = Long.MIN_VALUE;
         }
 
