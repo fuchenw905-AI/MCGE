@@ -31,7 +31,7 @@ chk("服务端锁 PE 2.11.0", "packetevents-spigot:2.11.0" in s)
 chk("服务端并入抽象层源码", "../MCGE/src/main/java" in s and "../MCGE/src/adapter/java" in s)
 chk("服务端产物名", 'archiveBaseName.set("MCGE")' in s)
 py = rd("MCGE-Server/src/main/resources/plugin.yml")
-chk("plugin.yml depend PacketEvents", "depend: [PacketEvents]" in py)
+chk("plugin.yml depend packetevents", "depend: [packetevents]" in py)
 chk("plugin.yml 命令", "/mcge" in py or "mcge:" in py)
 chk("plugin.yml report 命令", "report:" in py)
 
@@ -62,10 +62,12 @@ chk("build-all 自动注入", "inject_secret.py" in rd("build-all.sh") and "inje
 
 # 5. 客户端 mod 网络层红线
 mc = cli
-chk("通道 mcge:attest", 'Identifier.of("mcge", "attest")' in mc)
+chk("通道 mcge:attest", 'Identifier.fromNamespaceAndPath("mcge", "attest")' in mc)
+chk("1.21.11 Mojang 映射类名", "CustomPacketPayload" in mc and "StreamCodec" in mc
+    and "RegistryFriendlyByteBuf" in mc and "net.minecraft.resources.Identifier" in mc)
 chk("不扫描客户端文件", "模组列表" in mc or "不上传任何" in mc)
 chk("应答不可信注释", "不作证据" in mc)
-chk("实机核验点标注", "实机核验点" in mc)
+chk("实机核验点标注", "Mojang 官方映射" in mc)
 
 # 6. 服务端通道声明（不塞挑战进注册包）
 pd = rd("MCGE-Server/src/main/java/io/mcge/bukkit/PlayAttestationDispatch.java")
