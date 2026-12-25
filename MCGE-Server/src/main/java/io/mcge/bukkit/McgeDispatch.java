@@ -117,6 +117,8 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
                     || p.getGameMode() == org.bukkit.GameMode.SPECTATOR) verticalExempt = true;
             s.movementScale(scale);
             s.verticalExempt(verticalExempt);
+            // D051：鞘翅滑翔状态每秒兜底同步（事件会即时同步，这里防漏）
+            s.setGliding(p.isGliding(), System.currentTimeMillis());
             // D050：只按材质名判断，不引用可能随版本变动的具体枚举常量
             boolean spear = holdsSpear(p.getInventory().getItemInMainHand())
                     || holdsSpear(p.getInventory().getItemInOffHand());
@@ -128,6 +130,12 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
 
     private static boolean holdsSpear(org.bukkit.inventory.ItemStack it) {
         return it != null && it.getType().name().contains("SPEAR");
+    }
+
+    /** D051：EntityToggleGlideEvent 即时同步滑翔开关，比每秒同步更快。 */
+    public void onGlideToggle(UUID uuid, boolean gliding) {
+        PlayerSession s = registry.byUuid(uuid);
+        if (s != null) s.setGliding(gliding, System.currentTimeMillis());
     }
 
     /** 主线程攻击事件：即时刷新矛窗口，确保同一 evaluate 里 Reach 放宽生效。 */
