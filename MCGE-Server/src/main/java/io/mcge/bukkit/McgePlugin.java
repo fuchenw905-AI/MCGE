@@ -97,6 +97,14 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         dispatch.onLogout(e.getPlayer().getUniqueId(), null);
     }
 
+    /** D051：鞘翅滑翔开关（含落地结束），即时同步，避免每秒同步的空窗误判。 */
+    @EventHandler(ignoreCancelled = true)
+    public void onToggleGlide(org.bukkit.event.entity.EntityToggleGlideEvent e) {
+        if (e.getEntity() instanceof Player) {
+            dispatch.onGlideToggle(e.getEntity().getUniqueId(), e.isGliding());
+        }
+    }
+
     @EventHandler
     public void onItemHeld(org.bukkit.event.player.PlayerItemHeldEvent e) {
         Bukkit.getScheduler().runTask(this, dispatch::syncPrivileges);
