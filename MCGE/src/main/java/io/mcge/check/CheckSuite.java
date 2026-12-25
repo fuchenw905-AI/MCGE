@@ -139,6 +139,8 @@ public final class CheckSuite {
                 }
                 st.airTicks = 0; st.ascendTicks = 0; st.predictedVy = 0;
                 st.fallStartY = o.y;
+                // D053：落地重置空中脉冲与重力累计
+                st.airUpPulses = 0; st.inAirUpPulse = false; st.predictedFall = 0;
             } else {
                 boolean justLeftGround = st.groundTicks > 0;
                 st.groundTicks = 0;
@@ -150,6 +152,34 @@ public final class CheckSuite {
                     st.jumpGraceTicks = JUMP_GRACE_TICKS;
                 }
                 st.predictedVy = (st.predictedVy - g) * drag;
+                // ---- D053：服务端自证的两条新判据 ----
+                // (A) 重力累计：predictedVy 转负后，服务端每帧预期下降量累加；
+                //     合法自由落体的实际 dy 与该模型(vanilla g=0.08, drag=0.98)贴合，差值≈0；
+                //     Fly 悬浮/水平飞行/带上下 bob 的挂会让实际下降远小于预期 → 差值持续扩大。
+                //     不依赖 dy 连续静止，因此补上 D048/D049 收紧后「边飞边微浮动」的检测空洞。
+                st.predictedFall += Math.max(0.0, -st.predictedVy);
+                double gravityGap = st.fallStartY > 0
+                        ? st.predictedFall - (st.fallStartY - o.y) : 0.0;
+                // (B) 空中再加速脉冲：服务端认为该下落(predictedVy<-0.1)，客户端却明显上升。
+                //     合法起跳的上升段 predictedVy 为正且被 jumpGrace 覆盖，永不计数；
+                //     AirJump / 空中连跳 / 间歇式 Fly 每次「空中再跳」记一个脉冲。
+                boolean reaccel = st.jumpGraceTicks == 0 && st.predictedVy < -0.1 && o.dy > 0.05;
+                if (reaccel) {
+                    if (!st.inAirUpPulse) { st.inAirUpPulse = true; st.airUpPulses++; }
+                } else st.inAirUpPulse = false;
+
+                if (!motionExempt && !verticalExempt && wasMoving && st.jumpGraceTicks == 0) {
+                    if (st.airUpPulses >= 2) {
+                        add(out, st, now, "Fly", Verdict.HARD,
+                                "空中连跳 脉冲=" + st.airUpPulses + " 空中帧=" + st.airTicks, HARD_GAP_MS);
+                    } else if (st.airTicks > 10 && gravityGap > 2.5) {
+                        add(out, st, now, "Fly", Verdict.HARD,
+                                "反重力偏离=" + fmt(gravityGap) + " 滞空=" + st.airTicks + " 帧", HARD_GAP_MS);
+                    } else if (st.airUpPulses == 1 && gravityGap > 1.2) {
+                        add(out, st, now, "Fly", Verdict.SOFT,
+                                "疑似空中再加速", SOFT_GAP_MS);
+                    }
+                }
                 // Fly：连续垂直静止超过 12 帧（原版跳跃上升段约 6 帧，且有起跳宽限）
                 if (Math.abs(o.dy) < 0.004) st.stillAirTicks++;
                 else st.stillAirTicks = 0;
