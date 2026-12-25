@@ -107,20 +107,35 @@ public final class McgeConfig {
         public String reasonLine3() { return reasonLine3; }
     }
 
+    /** D046：登录插件「未登录冻结」/入服宽限，避免把冻结状态判成飞行挂。 */
+    public static final class DetectCfg {
+        private final long graceMs;
+        private final int freezeFrames;
+        private final long recentMotionMs;
+        public DetectCfg(long graceMs, int freezeFrames, long recentMotionMs) {
+            this.graceMs = graceMs; this.freezeFrames = freezeFrames; this.recentMotionMs = recentMotionMs;
+        }
+        public long graceMs() { return graceMs; }
+        public int freezeFrames() { return freezeFrames; }
+        public long recentMotionMs() { return recentMotionMs; }
+    }
+
     private final AttestCfg attest;
     private final FirewallCfg firewall;
     private final ReportCfg report;
     private final BanCfg ban;
+    private final DetectCfg detect;
     private final TierProfile verified;
     private final TierProfile standard;
     private final TierProfile escalated;
 
     public McgeConfig(AttestCfg attest, FirewallCfg firewall, ReportCfg report, BanCfg ban,
-                      TierProfile verified, TierProfile standard, TierProfile escalated) {
+                      DetectCfg detect, TierProfile verified, TierProfile standard, TierProfile escalated) {
         this.attest = attest;
         this.firewall = firewall;
         this.report = report;
         this.ban = ban;
+        this.detect = detect;
         this.verified = verified;
         this.standard = standard;
         this.escalated = escalated;
@@ -130,6 +145,7 @@ public final class McgeConfig {
     public FirewallCfg firewall() { return firewall; }
     public ReportCfg report() { return report; }
     public BanCfg ban() { return ban; }
+    public DetectCfg detect() { return detect; }
 
     public TierProfile verified() { return verified; }
     public TierProfile standard() { return standard; }
@@ -157,6 +173,7 @@ public final class McgeConfig {
                 new BanCfg(5, 3, 7L * 24 * 3600 * 1000,
                         "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code}",
                         "优化反作弊是一个漫长的过程 请积极配合"),
+                new DetectCfg(15_000L, 20, 4_000L),
                 new TierProfile(3000, 5, 20, 0, 0),
                 new TierProfile(1500, 1, 40, 0, 0),
                 new TierProfile(750, 1, 120, 60000, 30000));
