@@ -518,6 +518,62 @@ public final class McgeCheckSelfTest {
             return true;
         });
 
+        // ---- D050 回归：1.21.11 矛 / Lunge 突进 ----
+        test("矛 Lunge 高速水平突进零结论", () -> {
+            PlayerSession s = s();
+            s.noteSpearAction(T);
+            for (int i = 0; i < 6; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, (i + 1) * 1.3, 64, 0, 1.3, 0, 0, false)))
+                    if (f.checkId.equals("Speed") || f.checkId.equals("Timer")
+                            || f.checkId.equals("Blink") || f.checkId.equals("Fly")) return false;
+            }
+            return true;
+        });
+
+        test("矛空中突进零 Fly/NoFall/NoSlow", () -> {
+            PlayerSession s = s();
+            s.noteSpearAction(T);
+            suite.evaluate(s, Observation.simple(Observation.Kind.ENTITY_ACTION, T, 0, null));
+            for (int i = 0; i < 8; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, (i + 1) * 0.9, 70 - i * 0.3, 0, 0.9, -0.3, 0, false)))
+                    if (f.checkId.equals("Fly") || f.checkId.equals("NoFall") || f.checkId.equals("NoSlow")) return false;
+            }
+            return true;
+        });
+
+        test("矛 4.5 格攻击不报 Reach", () -> {
+            PlayerSession s = s(); s.tier(ReputationTier.ESCALATED);
+            s.noteSpearAction(T);
+            for (Finding f : suite.evaluate(s, Observation.attack(T, 4.5, 0, 7)))
+                if (f.checkId.equals("Reach")) return false;
+            return true;
+        });
+
+        test("非矛 4.5 格仍报 Reach", () -> {
+            PlayerSession s = s();
+            return has(suite.evaluate(s, Observation.attack(T, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
+        test("矛 Jab 挥手不报 AC", () -> {
+            PlayerSession s = s();
+            s.noteSpearAction(T);
+            for (int i = 0; i < 25; i++) {
+                s.noteSpearAction(T + i * 40L);
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.SWING, T + i * 40L, 0, null)))
+                    if (f.checkId.equals("AC")) return false;
+            }
+            return true;
+        });
+
+        test("矛窗口过期后恢复检测", () -> {
+            PlayerSession s = s();
+            s.noteSpearAction(T);
+            return has(suite.evaluate(s, Observation.attack(T + 2000, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
         return new int[]{pass, fail};
     }
