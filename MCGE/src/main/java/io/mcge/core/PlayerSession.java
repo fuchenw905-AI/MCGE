@@ -39,6 +39,10 @@ public final class PlayerSession {
     private volatile double movementScale = 1.0;
     /** D049：创造/旁观/允许飞行/缓降/漂浮/鞘翅等合法垂直运动，跳过 Fly/NoFall 判据。 */
     private volatile boolean verticalExempt;
+    /** D050：主线程同步「手持矛」（1.21.11）；网络线程只读。 */
+    private volatile boolean spearHeld;
+    /** D050：最近一次矛动作(Jab/Charge/Lunge)的豁免窗口截止，覆盖突进冲量与后续速度惯性。 */
+    private volatile long spearActionUntilMs;
 
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
@@ -71,6 +75,10 @@ public final class PlayerSession {
     public void pauseUntil(long t) { this.detectResumeAtMs = t; }
     public double movementScale() { return movementScale; }
     public void movementScale(double v) { this.movementScale = v; }
+    public boolean isSpearHeld() { return spearHeld; }
+    public void spearHeld(boolean v) { this.spearHeld = v; }
+    public boolean spearActive(long now) { return spearActionUntilMs > now; }
+    public void noteSpearAction(long now) { this.spearActionUntilMs = now + 1500L; }
     public boolean isVerticalExempt() { return verticalExempt; }
     public void verticalExempt(boolean v) { this.verticalExempt = v; }
     public boolean isFrozenExempt() { return frozenExempt; }
