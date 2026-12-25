@@ -149,9 +149,9 @@ public final class McgeCheckSelfTest {
         test("完美间隔点击 + 高 CPS -> AC HARD", () -> {
             PlayerSession s = s();
             boolean hit = false;
-            for (int i = 0; i < 24; i++) {
+            for (int i = 0; i < 30; i++) {
                 List<Finding> fs = suite.evaluate(s,
-                        Observation.simple(Observation.Kind.CLICK, T + i * 50L, 0, null));
+                        Observation.simple(Observation.Kind.CLICK, T + i * 40L, 0, null));
                 if (has(fs, "AC", Verdict.HARD)) hit = true;
             }
             return hit;
@@ -417,6 +417,61 @@ public final class McgeCheckSelfTest {
                     if (f.checkId.equals("AC")) hit = true;
             }
             return hit && !s.isFrozenExempt();
+        });
+
+        // ---- D048 回归：正常挖掘 / 正常摔落零误报 ----
+        test("正常挖掘挥手不报 AC", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, Observation.simple(Observation.Kind.DIG_START, T, 1, "START_DIGGING"));
+            for (int i = 0; i < 20; i++) {
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.SWING, T + 50 + i * 50L, 0, null))) {
+                    if (f.checkId.equals("AC")) return false;
+                }
+            }
+            return true;
+        });
+
+        test("非挖掘高频挥手仍判 AC", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 30; i++) {
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.SWING, T + i * 20L, 0, null)))
+                    if (f.checkId.equals("AC")) hit = true;
+            }
+            return hit;
+        });
+
+        test("正常摔落零 Fly 结论", () -> {
+            PlayerSession s = s();
+            double y = 80, dy = -0.08;
+            for (int i = 0; i < 20; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, 0, y, 0, 0, dy, 0, false)))
+                    if (f.checkId.equals("Fly")) return false;
+                y += dy; dy = (dy - 0.08) * 0.98;
+            }
+            // 落地后静止若干帧
+            for (int i = 0; i < 16; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + 1000 + i * 50L, 0, y, 0, 0, 0, 0, true)))
+                    if (f.checkId.equals("Fly")) return false;
+            }
+            return true;
+        });
+
+        test("反重力悬浮仍可判 Fly", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 3; i++)
+                suite.evaluate(s, move(T + i * 50L, i * 0.4, 64, 0, 0.4, 0.1, 0, false));
+            boolean hit = false;
+            for (int i = 0; i < 18; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + 200 + i * 50L, 1.2, 64, 0, 0, 0, 0, false)))
+                    if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) hit = true;
+            }
+            return hit;
         });
 
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
