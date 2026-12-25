@@ -48,7 +48,8 @@ public final class CheckSuite {
         boolean escalated = s.tier() == ReputationTier.ESCALATED;
         boolean verified = s.tier() == ReputationTier.VERIFIED;
         double tight = (escalated ? 0.82 : 1.0) * (s.isAdminTight() ? ADMIN_TIGHT : 1.0);
-        // D046：ESCALATED 的 ×0.82 不再压低移动静止类判据，切断「误判→加档→更紧→更多误判」正反馈
+        // D047：ESCALATED 的 ×0.82 只用于服务端自证的 Reach 距离判定；
+        // 所有速率/CPS/位移类判据一律不随加档收紧，彻底切断「误判→加档→更紧→更多误判」正反馈。
         double moveTight = s.isAdminTight() ? ADMIN_TIGHT : 1.0;
         List<Finding> out = new ArrayList<>(3);
         double motion = Math.abs(o.dx) + Math.abs(o.dy) + Math.abs(o.dz);
@@ -59,11 +60,17 @@ public final class CheckSuite {
         // 0.1 D046：登录插件「未登录冻结」识别 + 入服宽限
         // 登录类插件常把未登录玩家 setFlying/循环拉回原位，表现为「从未移动却一直在空中静止」，
         // 旧版据此判 Fly 悬浮/上升 → SOFT/HARD 加档 → 阈值收紧 → 更多 HARD → 5 次踢 / 3 轮封。
-        if (s.isFrozenExempt()) {
-            if (motion > 0.01) { s.frozenExempt(false); st.reset(); }
-            else return empty;
-        }
         if (now < s.detectResumeAtMs()) return empty;
+        // D047 活跃闸门：近期没有任何主动输入（挂机静止 / 登录插件冻结 / 心跳批量到达）→ 零结论。
+        // 只有 POSITION 有位移、挥手、攻击、挖掘、放置、窗口点击才开门；
+        // CLIENT_TICK_END / KEEP_ALIVE / PLAYER_INPUT / PLAYER_LOADED 等引擎自动包永不开门。
+        // 当前包本身若是主动输入，先开门再判定（单包检测路径也可正常判罚）
+        if (isPlayerInput(o, motion)) st.lastInputMs = now;
+        final boolean active = st.lastInputMs != Long.MIN_VALUE
+                && now - st.lastInputMs <= s.cfg().detect().recentMotionMs();
+        // D047：闸门只过滤「结论输出」，状态照常维护。
+        // 否则长静默后的首个位置包不会更新 lastPosMs，Blink 等跨帧判据会失效。
+        s.frozenExempt(!active);
 
         // 1. 协议层不变量（CANCEL 由适配层直接丢包）
         if (!finite(o.x) || !finite(o.y) || !finite(o.z) || !finite(o.yaw) || !finite(o.pitch)
@@ -76,20 +83,17 @@ public final class CheckSuite {
         // 2. 位置帧
         if (o.kind == Observation.Kind.POSITION) {
             double horiz = Math.hypot(o.dx, o.dz);
-            if (motion > 0.01) st.lastMotionMs = now;
-            // 连续完全静止 → 视为被登录插件冻结，暂停全部检测直到出现有效位移
-            if (motion <= 0.01) st.frozenTicks++; else st.frozenTicks = 0;
-            if (st.frozenTicks > s.cfg().detect().freezeFrames()) {
-                s.frozenExempt(true);
-                return empty;
-            }
+            if (motion > 0.01) {
+                st.lastMotionMs = now;
+                st.frozenTicks = 0;
+            } else st.frozenTicks++;
             boolean wasMoving = st.lastMotionMs != Long.MIN_VALUE
                     && now - st.lastMotionMs < s.cfg().detect().recentMotionMs();
             st.posFrames.add(now);
             boolean longGap = st.lastPosMs != Long.MIN_VALUE && now - st.lastPosMs > BLINK_GAP_MS;
 
             // Timer：位置帧与 tick 心跳双窗口取 max（D042，1.21.11 CLIENT_TICK_END）
-            timer(out, st, now, tight, st.posFrames.within(now, 1000));
+            timer(out, st, now, moveTight, st.posFrames.within(now, 1000));
 
             // Blink：长时间静默后大位移
             if (longGap && horiz > BLINK_DIST) {
@@ -97,7 +101,7 @@ public final class CheckSuite {
             }
 
             // Speed：单帧水平位移
-            if (horiz > MAX_SPEED_PER_FRAME * tight) {
+            if (horiz > MAX_SPEED_PER_FRAME * moveTight) {
                 st.steadyAirTicks++;
                 if (st.steadyAirTicks >= 3) add(out, st, now, "Speed", Verdict.HARD, "单帧=" + fmt(horiz), HARD_GAP_MS);
                 else add(out, st, now, "Speed", Verdict.SOFT, "单帧=" + fmt(horiz), SOFT_GAP_MS);
@@ -149,7 +153,7 @@ public final class CheckSuite {
 
             // NoSlow：使用物品/潜行中仍高速（由 ENTITY_ACTION 置 intValue 标记）
             if (st.lastAnyMs != Long.MIN_VALUE && now - st.lastAnyMs < 200
-                    && horiz > 0.55 * tight) {
+                    && horiz > 0.55 * moveTight) {
                 add(out, st, now, "NoSlow", Verdict.SOFT, "状态中位移=" + fmt(horiz), SOFT_GAP_MS);
             }
 
@@ -188,8 +192,8 @@ public final class CheckSuite {
                     add(out, st, now, "Reach", Verdict.SOFT, "距离=" + fmt(o.targetDist), SOFT_GAP_MS);
                 }
             }
-            if (cps > KA_CPS_HARD * tight) add(out, st, now, "KillAura", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
-            else if (cps > KA_CPS_SOFT * tight) add(out, st, now, "KillAura", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
+            if (cps > KA_CPS_HARD * moveTight) add(out, st, now, "KillAura", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
+            else if (cps > KA_CPS_SOFT * moveTight) add(out, st, now, "KillAura", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
             if (st.lastTargetId != Integer.MIN_VALUE && st.lastTargetId != o.intValue) {
                 st.targetSwitches++;
                 st.lastTargetSwitchMs = now;
@@ -209,10 +213,12 @@ public final class CheckSuite {
             st.swings.add(now);
             st.clicks.add(now);
             int cps = st.swings.within(now, 1000);
-            if (cps > CPS_HARD * tight) add(out, st, now, "AC", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
-            else if (cps > CPS_SOFT * tight) add(out, st, now, "AC", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
+            if (cps > CPS_HARD * moveTight) add(out, st, now, "AC", Verdict.HARD, "CPS=" + cps, HARD_GAP_MS);
+            else if (cps > CPS_SOFT * moveTight) add(out, st, now, "AC", Verdict.SOFT, "CPS=" + cps, SOFT_GAP_MS);
             // 联合判据：高 CPS + 间隔方差极小（单一方差不判挂，GLOSSARY）
-            if (cps > 10 * tight) {
+            // D047：原版挥手由 tick 驱动，间隔本就极规律（方差小是 vanilla 特征），
+            // 故「完美间隔」必须与接近自动点击器级别的 CPS 联合，低 CPS 永不触发。
+            if (cps > 20 * moveTight) {
                 double var = intervalVariance(st.clicks.last(20));
                 if (var < 2.0 && st.clicks.size() >= 16) {
                     add(out, st, now, "AC", Verdict.HARD, "间隔方差=" + fmt(var), HARD_GAP_MS);
@@ -255,7 +261,7 @@ public final class CheckSuite {
             }
             int rate = st.places.within(now, 1000);
             if (rate > PLACE_HARD) add(out, st, now, "Scaffold", Verdict.HARD, "放置/s=" + rate, HARD_GAP_MS);
-            else if (rate > PLACE_SOFT * tight && st.airTicks > 2) {
+            else if (rate > PLACE_SOFT * moveTight && st.airTicks > 2) {
                 add(out, st, now, "Scaffold", Verdict.SOFT, "空中放置/s=" + rate, SOFT_GAP_MS);
             }
             st.lastPlaceMs = now;
@@ -280,15 +286,30 @@ public final class CheckSuite {
 
         // 11. 1.21.11 客户端 tick 心跳：独立窗口判 Timer，不受位置包伪装影响
         if (o.kind == Observation.Kind.TICK_END) {
+            // D047：心跳只作时间基准观测，绝不单独触发 Timer。
+            // 1.21.11 CLIENT_TICK_END 到达速率受网络批量/登录插件影响，静止时可达 30+/s，
+            // 旧版据此判 Timer → 加档 → 阈值更紧 → 一堆 HARD → 封禁。
             st.tickFrames.add(now);
-            timer(out, st, now, tight, st.tickFrames.within(now, 1000));
         }
 
         // 12. VERIFIED 降采样：只保留 HARD 与 CANCEL，丢弃本轮 SOFT（贵 check 的统计结论）
         if (verified && !escalated && out.size() > 0) {
             out.removeIf(f -> f.verdict == Verdict.SOFT);
         }
+        if (!active) out.removeIf(f -> f.verdict != Verdict.CANCEL);
         return out;
+    }
+
+    /** D047：只有玩家主动操作才打开活跃闸门；引擎自动包（心跳/keepalive/input/loaded）永不开门。 */
+    private static boolean isPlayerInput(Observation o, double motion) {
+        switch (o.kind) {
+            case POSITION:      return motion > 0.01;
+            case SWING: case CLICK: case ATTACK:
+            case DIG_START: case DIG_FINISH: case DIG_CANCEL:
+            case PLACE: case WINDOW_CLICK:
+                return true;
+            default:            return false;
+        }
     }
 
     private static void timer(List<Finding> out, CheckState st, long now, double tight, int rate) {
