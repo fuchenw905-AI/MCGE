@@ -1,0 +1,295 @@
+===== /tmp/mcge-client.log =====
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :
+Fabric Loom: 1.19.7
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Using of the official minecraft mappings is at your own risk!
+Please make sure to read and understand the following license:
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# (c) 2020 Microsoft Corporation. These mappings are provided "as-is" and you bear the risk of using them. You may copy and use the mappings for development purposes, but you may not redistribute the mappings complete and unmodified. Microsoft makes no warranties, express or implied, with respect to the mappings provided here.  Use and modification of this document or the source code (in any form) of Minecraft: Java Edition is governed by the Minecraft End User License Agreement available at https://account.mojang.com/documents/minecraft_eula.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Cannot remap modifiers because it does not exist in any of the targets [] or their parents.
+
+> Task :clean
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :processIncludeJars
+> Task :sourcesJar
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :validateAccessWidener NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :remapSourcesJar
+> Task :remapJar
+> Task :assemble
+> Task :build
+> Task :dist
+
+[Incubating] Problems report is available at: file:///home/runner/work/MCGE/MCGE/MCGE-Client/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 46s
+9 actionable tasks: 9 executed
+
+===== /tmp/mcge-selftest.log =====
+
+Welcome to Gradle 8.10.2!
+
+Here are the highlights of this release:
+ - Support for Java 23
+ - Faster configuration cache
+ - Better configuration cache reports
+
+For more details see https://docs.gradle.org/8.10.2/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
+
+> Task :selfTest
+PASS CHECK1 version
+PASS CHECK2 unknown nonce
+PASS CHECK2 replay rejected
+PASS CHECK3 ttl
+PASS CHECK4 sessionId
+PASS CHECK5 uuid
+PASS CHECK6 protocolVersion
+PASS CHECK7 mac
+PASS CHECK8 modVersion
+PASS valid response -> VERIFIED
+PASS VERIFIED only reduces cost, never exempts
+PASS tier profiles match spec
+PASS frame capacity follows tier
+PASS frame deque trims to capacity
+PASS retry reuses nonce and issuedAtMs
+PASS retry response can still grant VERIFIED
+PASS timeout -> STANDARD, never refuses login
+PASS no-mod client (timeout path) is STANDARD
+PASS every cause escalates
+PASS escalation revokes VERIFIED downsampling
+PASS escalation listener fires
+PASS late response cannot wash ESCALATED
+PASS cooldown needs minHold 60s
+PASS cooldown needs silence 30s
+PASS exit -> STANDARD, never back to VERIFIED
+PASS new alert restarts cooldown
+PASS VERIFIED requires re-attestation next login
+PASS mac input order is sensitive
+PASS constantTimeEquals
+PASS protocol constants
+PASS combat window 10s
+PASS violation view 10min sliding
+
+== B2 selfTest: 32 passed, 0 failed ==
+PASS NaN 坐标 CANCEL
+PASS Inf 坐标 CANCEL
+PASS NaN yaw CANCEL
+PASS 溢出坐标 CANCEL
+PASS 边界坐标 PASS
+PASS 负 entityId CANCEL
+PASS 越界 face CANCEL
+PASS 越界 state CANCEL
+PASS cursor 越界 CANCEL
+PASS cursor 合法 PASS
+PASS 负 rawBytes CANCEL
+PASS 超大单包 BREAKER
+PASS NBT 深度超限 BREAKER
+PASS 字符串超长 BREAKER
+PASS 正常 PPS PASS
+PASS 1 秒 1501 包触发 BREAKER
+PASS 熔断 trip BreakerState
+PASS 熔断撤销 VERIFIED 降采样
+PASS 熔断不进判决链
+PASS PPS 滑窗 1 秒过期
+PASS 单次大 NBT 不误杀
+PASS 1 秒累计超预算 BREAKER
+PASS NBT 累计滑窗 1 秒
+PASS NBT 超限触发 ESCALATED
+PASS 无 NBT 包不累计
+PASS CANCEL 丢包且不进处罚链
+PASS PASS 不取消包
+PASS 检查顺序固定 3 条
+PASS L0 不返回 SOFT/HARD
+PASS config 防火墙阈值对齐
+PASS challenge 往返
+PASS response 往返
+PASS codec 解码结果可通过信誉校验
+PASS 截断包抛 CodecException
+PASS 超长 String 抛 CodecException
+PASS 尾随字节被拒
+PASS 超大包被拒
+== B3 firewallSelfTest: 37 passed, 0 failed ==
+PASS 举报首次通过
+PASS 冷却 60s 生效
+PASS 冷却过期后换目标可再报
+PASS 去重 10min 生效
+PASS 低权重被拒
+PASS 自报被拒
+PASS decay 清理记录
+PASS A 阶段 HARD 只 WARN
+PASS A 阶段不 setback
+PASS A 阶段不踢不封
+PASS A 阶段仍加档 ESCALATED
+PASS SOFT 不进踢计数
+PASS CANCEL/BREAKER 不进判决链
+PASS B 阶段开 setback
+PASS 第 5 次 HARD 才踢
+PASS C 阶段不封
+PASS D 阶段 3 轮踢后封
+PASS 踢计数 7 天滑窗
+PASS VL 10 分钟滑窗
+PASS 灰度可原路退回 A
+PASS 三行格式
+PASS 展示名去重且按次数降序
+PASS 最多 6 项 + 等N项
+PASS 自由文本被忽略
+PASS 总长不超 140
+PASS {code} 被替换
+PASS HARD 生成 case
+PASS 短码 6 位可查询
+PASS 摘要含 RTT/TPS/档位
+PASS 申诉行与短码一致
+PASS 批量回滚清案件
+PASS 证据包不含客户端画面
+PASS ban/report 配置对齐
+== B4 verdictSelfTest: 33 passed, 0 failed ==
+PASS S→C challenge 字段一致
+PASS C→S challenge 字节一致
+PASS 双端 MAC 逐字节一致
+PASS 双端 MAC 对 modVersion 敏感
+PASS 客户端应答可通过服务端校验
+PASS 协议常量双端一致
+PASS 双端拒绝截断包
+== B5 crossCheck: 7 passed, 0 failed ==
+PASS 正常移动不产生结论
+PASS 非法坐标 CANCEL
+PASS pitch 越界 CANCEL
+PASS 连续超距移动 -> Speed HARD
+PASS 空中悬浮 -> Fly HARD
+PASS 持续上升 -> Fly HARD
+PASS 位置帧超频 -> Timer
+PASS 静默后大位移 -> Blink HARD
+PASS 主线程攻击距离 4.8 -> Reach HARD
+PASS 主线程攻击距离 3.4 -> Reach SOFT
+PASS 高 CPS 攻击 -> KillAura
+PASS 高 CPS 挥手 -> AC
+PASS 完美间隔点击 + 高 CPS -> AC HARD
+PASS 极短挖掘不再误判 FastBreak
+PASS 高频破坏 -> FastBreak HARD
+PASS 高频放置 -> Scaffold HARD
+PASS 传送重置状态
+PASS NoFall 落差大但空中帧异常少 -> SOFT
+PASS VERIFIED 丢弃 SOFT 但保留 HARD
+PASS ESCALATED 收紧只作用于 Reach 距离
+PASS 穿墙攻击 -> Reach HARD
+PASS 贴身穿墙攻击不误判
+PASS 穿墙破坏 -> FastBreak SOFT
+PASS 穿墙放置 -> Scaffold SOFT
+PASS 包序守卫：单调/幂等放行，负数与超跳变拒绝
+PASS 包序守卫 reset 后重新接受
+PASS 网络层 ATTACK(-1 距离) 不误判 Reach
+PASS 网络层高频 ATTACK -> KillAura
+PASS 重复结论被抑制，不刷屏
+PASS 正常跳跃零 Fly HARD
+PASS 正常挖掘零 FastBreak HARD
+PASS admin 组阈值收紧生效
+PASS 登录插件冻结(从未移动)零结论
+PASS 冻结后恢复移动即恢复检测
+PASS 入服宽限期内零结论
+PASS 动过之后悬停仍可判 Fly
+PASS 挂机静止+心跳超频零结论
+PASS 加档不把正常 20 帧/秒判 Timer
+PASS 加档不把 20 CPS 判 AC HARD
+PASS 静止后开始点击即恢复检测
+PASS 正常挖掘挥手不报 AC
+PASS 非挖掘高频挥手仍判 AC
+PASS 正常摔落零 Fly 结论
+PASS 反重力悬浮仍可判 Fly
+PASS 正常长摔落不报 NoFall
+PASS 速度药水 23 帧/s 不报 Timer
+PASS 速度药水水平位移不报 Speed/NoSlow
+PASS 垂直豁免下不报 Fly
+PASS 矛 Lunge 高速水平突进零结论
+PASS 矛空中突进零 Fly/NoFall/NoSlow
+PASS 矛 4.5 格攻击不报 Reach
+PASS 非矛 4.5 格仍报 Reach
+PASS 矛 Jab 挥手不报 AC
+PASS 矛窗口过期后恢复检测
+PASS 烟花鞘翅高速飞行零结论
+PASS 鞘翅滑翔悬停零结论
+PASS 退出滑翔 2s 后恢复检测
+PASS 鞘翅滑翔不豁免 Reach
+PASS 顶头跑跳零结论
+PASS 风弹冲量零结论
+PASS 风弹窗口过期恢复检测
+PASS 跳搭速率不报 Scaffold
+PASS 极端放置速率仍报 Scaffold HARD
+
+== B7 检测引擎: 63 passed, 0 failed ==
+== 合计: 172 passed, 0 failed ==
+
+BUILD SUCCESSFUL in 23s
+4 actionable tasks: 4 executed
+
+===== /tmp/mcge-server.log =====
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :clean UP-TO-DATE
+
+> Task :compileJava
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:21: warning: [deprecation] kickPlayer(String) in Player has been deprecated
+        if (p != null && p.isOnline()) p.kickPlayer(reason);
+                                        ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] Type in BanList has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                 ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] NAME in Type has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                      ^
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] <T>getBanList(Type) in Bukkit has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+              ^
+  where T is a type-variable:
+    T extends BanList<?> declared in method <T>getBanList(Type)
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:28: warning: [deprecation] <E>addBan(String,String,Date,String) in BanList has been deprecated
+        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, (Date) null, "MCGE");
+                                            ^
+  where E,T are type-variables:
+    E extends BanEntry<? super T> declared in method <E>addBan(String,String,Date,String)
+    T extends Object declared in interface BanList
+/home/runner/work/MCGE/MCGE/MCGE-Server/src/main/java/io/mcge/bukkit/BukkitBanSink.java:30: warning: [deprecation] kickPlayer(String) in Player has been deprecated
+        if (p != null && p.isOnline()) p.kickPlayer(reason);
+                                        ^
+6 warnings
+
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :assemble
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :build
+> Task :dist
+
+BUILD SUCCESSFUL in 22s
+5 actionable tasks: 4 executed, 1 up-to-date
