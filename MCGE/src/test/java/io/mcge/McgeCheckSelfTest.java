@@ -339,6 +339,46 @@ public final class McgeCheckSelfTest {
             return ah && !bh;
         });
 
+        // ---- D046 回归：登录插件冻结 / 入服宽限 ----
+        test("登录插件冻结(从未移动)零结论", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 40; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + i * 50L, 0, 64, 0, 0, 0, 0, false));
+                if (!none(fs)) return false;
+            }
+            return s.isFrozenExempt();
+        });
+
+        test("冻结后恢复移动即恢复检测", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 25; i++)
+                suite.evaluate(s, move(T + i * 50L, 0, 64, 0, 0, 0, 0, false));
+            if (!s.isFrozenExempt()) return false;
+            suite.evaluate(s, move(T + 1300, 2.0, 64, 0, 2.0, 0, 0, false));
+            return !s.isFrozenExempt();
+        });
+
+        test("入服宽限期内零结论", () -> {
+            PlayerSession s = s();
+            s.pauseUntil(T + 10_000L);
+            if (!none(suite.evaluate(s, Observation.attack(T + 100, 4.8, 0, 7)))) return false;
+            return has(suite.evaluate(s, Observation.attack(T + 11_000, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
+        test("动过之后悬停仍可判 Fly", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 3; i++)
+                suite.evaluate(s, move(T + i * 50L, i * 0.4, 64, 0, 0.4, 0.1, 0, false));
+            boolean hit = false;
+            for (int i = 0; i < 16; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + 200 + i * 50L, 1.2, 64, 0, 0, 0, 0, false));
+                if (has(fs, "Fly", Verdict.HARD)) hit = true;
+            }
+            return hit;
+        });
+
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
         return new int[]{pass, fail};
     }
