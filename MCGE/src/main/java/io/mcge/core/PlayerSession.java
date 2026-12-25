@@ -43,6 +43,10 @@ public final class PlayerSession {
     private volatile boolean spearHeld;
     /** D050：最近一次矛动作(Jab/Charge/Lunge)的豁免窗口截止，覆盖突进冲量与后续速度惯性。 */
     private volatile long spearActionUntilMs;
+    /** D051：主线程同步的鞘翅滑翔状态（LivingEntity#isGliding）。 */
+    private volatile boolean gliding;
+    /** D051：退出滑翔后的惯性宽限截止，覆盖烟花余速与落地前的高速帧。 */
+    private volatile long glideUntilMs;
 
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
@@ -79,6 +83,11 @@ public final class PlayerSession {
     public void spearHeld(boolean v) { this.spearHeld = v; }
     public boolean spearActive(long now) { return spearActionUntilMs > now; }
     public void noteSpearAction(long now) { this.spearActionUntilMs = now + 1500L; }
+    public boolean glideActive(long now) { return gliding || now < glideUntilMs; }
+    public void setGliding(boolean v, long now) {
+        this.gliding = v;
+        if (!v) this.glideUntilMs = now + 2000L;
+    }
     public boolean isVerticalExempt() { return verticalExempt; }
     public void verticalExempt(boolean v) { this.verticalExempt = v; }
     public boolean isFrozenExempt() { return frozenExempt; }
