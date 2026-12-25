@@ -47,7 +47,12 @@ public final class McgeConfigLoader {
                 y.getString("ban.reasonLine2", "申诉请附封禁界面截图(离封禁不超20秒)及案件号 {code} / 申诉交流群QQ:630601224"),
                 y.getString("ban.reasonLine3", "优化反作弊是一个漫长的过程 请积极配合"));
 
-        return new McgeConfig(attest, fw, rep, ban,
+        McgeConfig.DetectCfg det = new McgeConfig.DetectCfg(
+                y.getLong("detect.graceMs", 15_000L),
+                y.getInt("detect.freezeFrames", 20),
+                y.getLong("detect.recentMotionMs", 4_000L));
+
+        return new McgeConfig(attest, fw, rep, ban, det,
                 profile(y, "tiers.verified", 3000, 5, 20, 0, 0),
                 profile(y, "tiers.standard", 1500, 1, 40, 0, 0),
                 profile(y, "tiers.escalated", 750, 1, 120, 60_000L, 30_000L));
