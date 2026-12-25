@@ -98,6 +98,11 @@ public final class McgePlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
+    public void onItemHeld(org.bukkit.event.player.PlayerItemHeldEvent e) {
+        Bukkit.getScheduler().runTask(this, dispatch::syncPrivileges);
+    }
+
+    @EventHandler
     public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
         Bukkit.getScheduler().runTask(this, dispatch::syncPrivileges);
     }
@@ -112,6 +117,10 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         int id = e.getEntity().getEntityId();
         // 服务端独立视线判定：不受客户端上报朝向/坐标影响
         boolean blocked = !p.hasLineOfSight(e.getEntity());
+        // D050：矛 Jab/Charge 命中即时刷新突进豁免窗口（syncPrivileges 每秒一次太慢）
+        if (p.getInventory().getItemInMainHand().getType().name().contains("SPEAR")) {
+            dispatch.onSpearAction(p.getUniqueId());
+        }
         dispatch.onBukkitEvent(p.getUniqueId(),
                 Observation.attack(System.currentTimeMillis(), dist, p.getLocation().getYaw(), id, blocked));
     }
