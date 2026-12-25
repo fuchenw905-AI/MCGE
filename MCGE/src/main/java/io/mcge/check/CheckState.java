@@ -49,6 +49,10 @@ public final class CheckState {
     public long lastInputMs = Long.MIN_VALUE;   // D047 最近一次玩家主动输入（活跃闸门）
     public long lastDigMs = Long.MIN_VALUE;     // D048 最近一次挖掘包（挥手豁免上下文）
     public int frozenTicks;      // 连续完全静止帧数
+    // D053：空中再加速脉冲（AirJump / 空中连跳）与重力累计偏离（抓带 bob 的 Fly）
+    public int airUpPulses;
+    public boolean inAirUpPulse;
+    public double predictedFall;
 
     // 各动作滑窗
     public final Window posFrames = new Window();     // Timer / Blink
@@ -95,6 +99,7 @@ public final class CheckState {
         ascendTicks = 0; steadyAirTicks = 0; targetSwitches = 0;
         jumpGraceTicks = 0; stillAirTicks = 0;
         lastMotionMs = Long.MIN_VALUE; frozenTicks = 0; lastInputMs = Long.MIN_VALUE;
+        airUpPulses = 0; inAirUpPulse = false; predictedFall = 0;
         lastDigMs = Long.MIN_VALUE;
         posFrames.clear(); tickFrames.clear(); attacks.clear(); swings.clear(); clicks.clear();
         places.clear(); digs.clear(); windows.clear(); rotations.clear();
