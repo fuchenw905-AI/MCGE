@@ -63,6 +63,10 @@ public final class CheckSuite {
         // Lunge 给 0.458×等级 格/tick 水平冲量(最高 27.48 格/秒)、空中更远，
         // 且 charge 长按会触发 NoSlow 类误报。动作后 1.5s 内暂停位移/垂直类判据。
         boolean spear = s.spearActive(now);
+        // D051：鞘翅滑翔 / 烟花火箭推进是 1.11.1 起的合法高速飞行，
+        // 烟花推进期间水平与垂直速度都远超常规阈值，位移/垂直类判据整体暂停。
+        // 退出滑翔后保留 2s 惯性宽限；Reach/KillAura/AC/穿墙/L0 不豁免。
+        boolean motionExempt = spear || s.glideActive(now);
         List<Finding> out = new ArrayList<>(3);
         double motion = Math.abs(o.dx) + Math.abs(o.dy) + Math.abs(o.dz);
 
@@ -105,15 +109,15 @@ public final class CheckSuite {
             boolean longGap = st.lastPosMs != Long.MIN_VALUE && now - st.lastPosMs > BLINK_GAP_MS;
 
             // Timer：位置帧与 tick 心跳双窗口取 max（D042，1.21.11 CLIENT_TICK_END）
-            if (!spear) timer(out, st, now, moveTight, st.posFrames.within(now, 1000));
+            if (!motionExempt) timer(out, st, now, moveTight, st.posFrames.within(now, 1000));
 
             // Blink：长时间静默后大位移
-            if (!spear && longGap && horiz > BLINK_DIST) {
+            if (!motionExempt && longGap && horiz > BLINK_DIST) {
                 add(out, st, now, "Blink", Verdict.HARD, "静默后位移=" + fmt(horiz), HARD_GAP_MS);
             }
 
             // Speed：单帧水平位移
-            if (!spear && horiz > MAX_SPEED_PER_FRAME * moveTight * scale) {
+            if (!motionExempt && horiz > MAX_SPEED_PER_FRAME * moveTight * scale) {
                 st.steadyAirTicks++;
                 if (st.steadyAirTicks >= 3) add(out, st, now, "Speed", Verdict.HARD, "单帧=" + fmt(horiz), HARD_GAP_MS);
                 else add(out, st, now, "Speed", Verdict.SOFT, "单帧=" + fmt(horiz), SOFT_GAP_MS);
@@ -125,7 +129,7 @@ public final class CheckSuite {
                 st.groundTicks++;
                 // D049：NoFall 的特征是「落差大但空中帧数异常少」＝客户端提前声称落地。
                 // 旧判据 airTicks>6 && 落差>3 恰好在抓正常长摔落（截图「落差=6.00」误报根源）。
-                if (!spear && !verticalExempt && st.airTicks >= 2 && st.airTicks <= 6
+                if (!motionExempt && !verticalExempt && st.airTicks >= 2 && st.airTicks <= 6
                         && st.fallStartY > 0 && st.fallStartY - o.y > 4.0) {
                     add(out, st, now, "NoFall", Verdict.SOFT, "落差=" + fmt(st.fallStartY - o.y)
                             + " 空中帧=" + st.airTicks, SOFT_GAP_MS);
@@ -148,7 +152,7 @@ public final class CheckSuite {
                 else st.stillAirTicks = 0;
                 // D048：只有「服务端预测应下落、客户端却报告垂直静止」才是反重力悬浮。
                 // 摔落/落地/边缘碰撞时 predictedVy 会被清零或客户端报 onGround，不再误判 Fly。
-                if (!spear && !verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                if (!motionExempt && !verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
                         && st.stillAirTicks > (int) (12 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.stillAirTicks + " 帧", HARD_GAP_MS);
                 }
@@ -157,7 +161,7 @@ public final class CheckSuite {
                 else st.ascendTicks = 0;
                 // D049：上升异常必须是「服务端预测应下落、客户端却在上升」。
                 // 正常跳跃/药水/弹跳的上升段 predictedVy 为正或处于起跳宽限，不再误判。
-                if (!spear && !verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                if (!motionExempt && !verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
                         && st.ascendTicks > (int) (10 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "持续上升 " + st.ascendTicks + " 帧", HARD_GAP_MS);
                 }
@@ -165,7 +169,7 @@ public final class CheckSuite {
             }
 
             // Jesus：贴液面匀速（弱判据，只 SOFT）
-            if (!spear && o.onGround && Math.abs(o.dy) < 0.001 && horiz > 0.4 && st.groundTicks > 20) {
+            if (!motionExempt && o.onGround && Math.abs(o.dy) < 0.001 && horiz > 0.4 && st.groundTicks > 20) {
                 double frac = o.y - Math.floor(o.y);
                 if (frac > 0.45 && frac < 0.65) {
                     add(out, st, now, "Jesus", Verdict.SOFT, "液面匀速", SOFT_GAP_MS);
@@ -174,7 +178,7 @@ public final class CheckSuite {
 
             // NoSlow：使用物品/潜行中仍高速（由 ENTITY_ACTION 置 intValue 标记）
             if (st.lastAnyMs != Long.MIN_VALUE && now - st.lastAnyMs < 200
-                    && !spear && horiz > 0.55 * moveTight * scale) {
+                    && !motionExempt && horiz > 0.55 * moveTight * scale) {
                 add(out, st, now, "NoSlow", Verdict.SOFT, "状态中位移=" + fmt(horiz), SOFT_GAP_MS);
             }
 
