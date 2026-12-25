@@ -31,6 +31,8 @@ public final class CheckSuite {
     // D048：原版按住左键挖掘时每 tick 发一次挥手包(~20 CPS)，阈值必须高于该速率
     private static final int CPS_SOFT = 20, CPS_HARD = 28;
     private static final int CPS_PERFECT = 24;
+    // D050：1.21.11 矛的合法攻击距离约 4.5 格（剑 3 格），旧阈值 3.25/4.5 会误判
+    private static final double SPEAR_REACH_SOFT = 5.0, SPEAR_REACH_HARD = 6.0;
     private static final int KA_CPS_SOFT = 12, KA_CPS_HARD = 18;
     private static final int PLACE_SOFT = 8, PLACE_HARD = 14;
     private static final int DIG_NUKER = 25;
@@ -57,6 +59,10 @@ public final class CheckSuite {
         // D049：速度药水/属性修饰的合法加速倍率，由主线程同步；只放宽位移类判据
         double scale = Math.max(1.0, s.movementScale());
         boolean verticalExempt = s.isVerticalExempt();
+        // D050：1.21.11 矛 Jab(含 Lunge 突进附魔) / Charge 蓄力。
+        // Lunge 给 0.458×等级 格/tick 水平冲量(最高 27.48 格/秒)、空中更远，
+        // 且 charge 长按会触发 NoSlow 类误报。动作后 1.5s 内暂停位移/垂直类判据。
+        boolean spear = s.spearActive(now);
         List<Finding> out = new ArrayList<>(3);
         double motion = Math.abs(o.dx) + Math.abs(o.dy) + Math.abs(o.dz);
 
@@ -99,15 +105,15 @@ public final class CheckSuite {
             boolean longGap = st.lastPosMs != Long.MIN_VALUE && now - st.lastPosMs > BLINK_GAP_MS;
 
             // Timer：位置帧与 tick 心跳双窗口取 max（D042，1.21.11 CLIENT_TICK_END）
-            timer(out, st, now, moveTight, st.posFrames.within(now, 1000));
+            if (!spear) timer(out, st, now, moveTight, st.posFrames.within(now, 1000));
 
             // Blink：长时间静默后大位移
-            if (longGap && horiz > BLINK_DIST) {
+            if (!spear && longGap && horiz > BLINK_DIST) {
                 add(out, st, now, "Blink", Verdict.HARD, "静默后位移=" + fmt(horiz), HARD_GAP_MS);
             }
 
             // Speed：单帧水平位移
-            if (horiz > MAX_SPEED_PER_FRAME * moveTight * scale) {
+            if (!spear && horiz > MAX_SPEED_PER_FRAME * moveTight * scale) {
                 st.steadyAirTicks++;
                 if (st.steadyAirTicks >= 3) add(out, st, now, "Speed", Verdict.HARD, "单帧=" + fmt(horiz), HARD_GAP_MS);
                 else add(out, st, now, "Speed", Verdict.SOFT, "单帧=" + fmt(horiz), SOFT_GAP_MS);
@@ -119,7 +125,7 @@ public final class CheckSuite {
                 st.groundTicks++;
                 // D049：NoFall 的特征是「落差大但空中帧数异常少」＝客户端提前声称落地。
                 // 旧判据 airTicks>6 && 落差>3 恰好在抓正常长摔落（截图「落差=6.00」误报根源）。
-                if (!verticalExempt && st.airTicks >= 2 && st.airTicks <= 6
+                if (!spear && !verticalExempt && st.airTicks >= 2 && st.airTicks <= 6
                         && st.fallStartY > 0 && st.fallStartY - o.y > 4.0) {
                     add(out, st, now, "NoFall", Verdict.SOFT, "落差=" + fmt(st.fallStartY - o.y)
                             + " 空中帧=" + st.airTicks, SOFT_GAP_MS);
@@ -142,7 +148,7 @@ public final class CheckSuite {
                 else st.stillAirTicks = 0;
                 // D048：只有「服务端预测应下落、客户端却报告垂直静止」才是反重力悬浮。
                 // 摔落/落地/边缘碰撞时 predictedVy 会被清零或客户端报 onGround，不再误判 Fly。
-                if (!verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                if (!spear && !verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
                         && st.stillAirTicks > (int) (12 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.stillAirTicks + " 帧", HARD_GAP_MS);
                 }
@@ -151,7 +157,7 @@ public final class CheckSuite {
                 else st.ascendTicks = 0;
                 // D049：上升异常必须是「服务端预测应下落、客户端却在上升」。
                 // 正常跳跃/药水/弹跳的上升段 predictedVy 为正或处于起跳宽限，不再误判。
-                if (!verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                if (!spear && !verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
                         && st.ascendTicks > (int) (10 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "持续上升 " + st.ascendTicks + " 帧", HARD_GAP_MS);
                 }
@@ -159,7 +165,7 @@ public final class CheckSuite {
             }
 
             // Jesus：贴液面匀速（弱判据，只 SOFT）
-            if (o.onGround && Math.abs(o.dy) < 0.001 && horiz > 0.4 && st.groundTicks > 20) {
+            if (!spear && o.onGround && Math.abs(o.dy) < 0.001 && horiz > 0.4 && st.groundTicks > 20) {
                 double frac = o.y - Math.floor(o.y);
                 if (frac > 0.45 && frac < 0.65) {
                     add(out, st, now, "Jesus", Verdict.SOFT, "液面匀速", SOFT_GAP_MS);
@@ -168,7 +174,7 @@ public final class CheckSuite {
 
             // NoSlow：使用物品/潜行中仍高速（由 ENTITY_ACTION 置 intValue 标记）
             if (st.lastAnyMs != Long.MIN_VALUE && now - st.lastAnyMs < 200
-                    && horiz > 0.55 * moveTight * scale) {
+                    && !spear && horiz > 0.55 * moveTight * scale) {
                 add(out, st, now, "NoSlow", Verdict.SOFT, "状态中位移=" + fmt(horiz), SOFT_GAP_MS);
             }
 
@@ -201,9 +207,11 @@ public final class CheckSuite {
                     add(out, st, now, "Reach", Verdict.HARD,
                             "穿墙攻击 距离=" + fmt(o.targetDist) + " 视线被阻挡", HARD_GAP_MS);
                 }
-                if (o.targetDist > REACH_HARD * tight) {
+                double rSoft = spear ? SPEAR_REACH_SOFT : REACH_SOFT * tight;
+                double rHard = spear ? SPEAR_REACH_HARD : REACH_HARD * tight;
+                if (o.targetDist > rHard) {
                     add(out, st, now, "Reach", Verdict.HARD, "距离=" + fmt(o.targetDist), HARD_GAP_MS);
-                } else if (o.targetDist > REACH_SOFT * tight) {
+                } else if (o.targetDist > rSoft) {
                     add(out, st, now, "Reach", Verdict.SOFT, "距离=" + fmt(o.targetDist), SOFT_GAP_MS);
                 }
             }
@@ -229,7 +237,9 @@ public final class CheckSuite {
             // 速率恰好约 20 CPS；这不是连点器点击。挖掘上下文内的挥手不进 AC 统计窗口。
             boolean miningSwing = o.kind == Observation.Kind.SWING
                     && st.lastDigMs != Long.MIN_VALUE && now - st.lastDigMs < 1000;
-            if (!miningSwing) {
+            // D050：矛 Jab 的标准挥手动画同样由 tick 驱动，不是连点器点击
+            boolean spearSwing = spear && o.kind == Observation.Kind.SWING;
+            if (!miningSwing && !spearSwing) {
                 st.swings.add(now);
                 st.clicks.add(now);
             }
