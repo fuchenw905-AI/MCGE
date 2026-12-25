@@ -33,6 +33,8 @@ public final class PunishmentChain {
     private final Map<UUID, ArrayDeque<Long>> kicks = new ConcurrentHashMap<>();
     /** 近期 HARD 对应的 case 短码，封禁时用于写 reason。 */
     private final Map<UUID, String> lastCase = new ConcurrentHashMap<>();
+    /** D046：单个 check 的 SOFT 不再直接加档，避免一条误报把阈值收紧成封禁正反馈。 */
+    private final Map<UUID, java.util.Set<String>> softChecks = new ConcurrentHashMap<>();
 
     public PunishmentChain(McgeConfig cfg, BanReasonRenderer renderer, BanSink sink,
                            SetbackService setback, AttestationService attestation,
@@ -59,7 +61,10 @@ public final class PunishmentChain {
 
         // 任意 SOFT/HARD 都触发加档（D015），但 SOFT 不进踢计数
         if (v == Verdict.SOFT) {
-            attestation.escalate(s, EscalationCause.SOFT);
+            java.util.Set<String> set = softChecks.computeIfAbsent(
+                    s.uuid(), u -> ConcurrentHashMap.newKeySet());
+            set.add(checkId);
+            if (set.size() >= 2) attestation.escalate(s, EscalationCause.SOFT);
             return PunishmentAction.WARN;
         }
         if (v != Verdict.HARD) return PunishmentAction.NONE;
