@@ -660,6 +660,89 @@ public final class McgeCheckSelfTest {
             return hit;
         });
 
+        // ---- D053 回归：飞行挂 / 空中连跳必须仍能抓 ----
+        test("空中连跳 -> Fly HARD", () -> {
+            PlayerSession s = s();
+            // 地面起跳
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            double y = 64, vy = 0.42;
+            for (int i = 0; i < 12; i++) { vy = (vy - 0.08) * 0.98; y += vy;
+                suite.evaluate(s, move(T + 50 + i * 50L, i * 0.3, y, 0, 0.3, vy, 0, false)); }
+            // 两次空中再跳（每次 5 帧上升脉冲）
+            boolean hit = false;
+            for (int j = 0; j < 2; j++) {
+                double v2 = 0.42;
+                for (int i = 0; i < 5; i++) { v2 = (v2 - 0.08) * 0.98; y += v2;
+                    for (Finding f : suite.evaluate(s,
+                            move(T + 700 + j * 400L + i * 50L, 4 + j, y, 0, 1, v2, 0, false)))
+                        if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) hit = true; }
+                for (int i = 0; i < 3; i++) { y -= 0.2;
+                    suite.evaluate(s, move(T + 950 + j * 400L + i * 50L, 4 + j, y, 0, 1, -0.2, 0, false)); }
+            }
+            return hit;
+        });
+
+        test("带 bob 的悬浮 Fly -> HARD", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            boolean hit = false;
+            for (int i = 0; i < 30; i++) {
+                double dy = (i % 2 == 0) ? 0.02 : -0.02;   // 微浮动，重置 stillAirTicks
+                for (Finding f : suite.evaluate(s,
+                        move(T + 50 + i * 50L, (i + 1) * 0.3, 64, 0, 0.3, dy, 0, false)))
+                    if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) hit = true;
+            }
+            return hit;
+        });
+
+        test("匀速水平 Fly -> HARD", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 80, 0, 0, 0, 0, true));
+            boolean hit = false;
+            for (int i = 0; i < 25; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + 50 + i * 50L, (i + 1) * 0.4, 80, 0, 0.4, 0, 0, false)))
+                    if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) hit = true;
+            }
+            return hit;
+        });
+
+        test("正常高空自由落体不报 Fly", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 200, 0, 0, 0, 0, true));
+            double y = 200, vy = 0.42;
+            for (int i = 0; i < 60; i++) {
+                vy = (vy - 0.08) * 0.98; y += vy;
+                for (Finding f : suite.evaluate(s,
+                        move(T + 50 + i * 50L, i * 0.1, y, 0, 0.1, vy, 0, false)))
+                    if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) return false;
+            }
+            return true;
+        });
+
+        test("正常跳跃落地不报 Fly", () -> {
+            PlayerSession s = s();
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            double y = 64, vy = 0.42;
+            for (int i = 0; i < 12; i++) { vy = (vy - 0.08) * 0.98; y += vy;
+                for (Finding f : suite.evaluate(s,
+                        move(T + 50 + i * 50L, i * 0.2, y, 0, 0.2, vy, 0, false)))
+                    if (f.checkId.equals("Fly")) return false; }
+            for (Finding f : suite.evaluate(s, move(T + 700, 2.4, 63, 0, 0.2, -0.3, 0, true)))
+                if (f.checkId.equals("Fly")) return false;
+            return true;
+        });
+
+        test("豁免状态不报 D053 判据", () -> {
+            PlayerSession s = s(); s.headBlocked(true);
+            for (int i = 0; i < 30; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, i * 0.3, 64, 0, 0.3, 0, 0, false)))
+                    if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) return false;
+            }
+            return true;
+        });
+
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
         return new int[]{pass, fail};
     }
