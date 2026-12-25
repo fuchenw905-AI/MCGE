@@ -58,3 +58,16 @@ Actions 云端全绿；136 自测、86+54+58+48+66 静态自检全过；双端�
 - AC 阈值接入 tight；补齐 D042 的 TICK_END / 包序放宽依赖
 - 验收：141 自测全过；B6 58 / B8 66 / B9 30 / GH 48 全过；密钥沿用旧值
 - 云端失败复盘：本地已改 Observation.java/PacketOrderGuard.java 未推 → CheckSuite 引用 TICK_END 编译失败；补齐后全绿
+
+
+## D053（2026-12-25，云端构建成功）
+- 问题：D047–D052 连续加豁免与收紧后，外挂开 Fly / 空中连跳检测不出来。
+- 根因：悬浮判据要求 dy 连续静止 + predictedVy<-0.25；上升判据要求连续 10 帧上升。
+  AirJump 是间歇脉冲（每次仅 5~6 帧上升），带 bob 的 Fly 会重置静止帧计数，两者都漏。
+- 新增两条服务端自证判据（均受 motionExempt / verticalExempt / jumpGrace 约束）：
+  (A) 重力累计偏离：累加 max(0,-predictedVy) 作为预期下降量，与实际下降(fallStartY-o.y)比；
+      合法自由落体贴合 vanilla g=0.08/drag=0.98 模型，差≈0；差>2.5 判 Fly HARD。
+  (B) 空中再加速脉冲：predictedVy<-0.1 且 dy>0.05 记一个脉冲，>=2 判「空中连跳」HARD。
+- 验收：178 自测全过；B6 58 / B8 74 / B9 30 / GH 48 全过；密钥沿用旧值，只换服务端 jar。
+- 已知代价：贴屋檐(headBlocked)、风弹冲量 1.5s、矛 1.5s、鞘翅+2s 内仍可漏检；
+  后续若被利用，建议给豁免期加「只写审计日志不判罚」而非继续放宽判据。
