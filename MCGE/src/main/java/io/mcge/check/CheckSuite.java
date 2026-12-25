@@ -25,7 +25,8 @@ public final class CheckSuite {
     private static final double MAX_SPEED_PER_FRAME = 1.10;     // 原版疾跑约 0.28/帧
     private static final double BLINK_DIST = 8.0;
     private static final long BLINK_GAP_MS = 1000L;
-    private static final int TIMER_SOFT = 27, TIMER_HARD = 35;  // 位置帧/秒（原版 20）
+    // D049：原版 20 帧/秒，但网络批量/TPS 抖动下实测可达 23；阈值必须高于正常抖动上限
+    private static final int TIMER_SOFT = 30, TIMER_HARD = 42;
     private static final double REACH_SOFT = 3.25, REACH_HARD = 4.5;
     // D048：原版按住左键挖掘时每 tick 发一次挥手包(~20 CPS)，阈值必须高于该速率
     private static final int CPS_SOFT = 20, CPS_HARD = 28;
@@ -53,6 +54,9 @@ public final class CheckSuite {
         // D047：ESCALATED 的 ×0.82 只用于服务端自证的 Reach 距离判定；
         // 所有速率/CPS/位移类判据一律不随加档收紧，彻底切断「误判→加档→更紧→更多误判」正反馈。
         double moveTight = s.isAdminTight() ? ADMIN_TIGHT : 1.0;
+        // D049：速度药水/属性修饰的合法加速倍率，由主线程同步；只放宽位移类判据
+        double scale = Math.max(1.0, s.movementScale());
+        boolean verticalExempt = s.isVerticalExempt();
         List<Finding> out = new ArrayList<>(3);
         double motion = Math.abs(o.dx) + Math.abs(o.dy) + Math.abs(o.dz);
 
@@ -103,7 +107,7 @@ public final class CheckSuite {
             }
 
             // Speed：单帧水平位移
-            if (horiz > MAX_SPEED_PER_FRAME * moveTight) {
+            if (horiz > MAX_SPEED_PER_FRAME * moveTight * scale) {
                 st.steadyAirTicks++;
                 if (st.steadyAirTicks >= 3) add(out, st, now, "Speed", Verdict.HARD, "单帧=" + fmt(horiz), HARD_GAP_MS);
                 else add(out, st, now, "Speed", Verdict.SOFT, "单帧=" + fmt(horiz), SOFT_GAP_MS);
@@ -113,9 +117,12 @@ public final class CheckSuite {
             double g = 0.08, drag = 0.98;
             if (o.onGround) {
                 st.groundTicks++;
-                // NoFall：明显落差后立即声称落地（SOFT，避免正常落地误判）
-                if (st.airTicks > 6 && st.fallStartY - o.y > 3.0) {
-                    add(out, st, now, "NoFall", Verdict.SOFT, "落差=" + fmt(st.fallStartY - o.y), SOFT_GAP_MS);
+                // D049：NoFall 的特征是「落差大但空中帧数异常少」＝客户端提前声称落地。
+                // 旧判据 airTicks>6 && 落差>3 恰好在抓正常长摔落（截图「落差=6.00」误报根源）。
+                if (!verticalExempt && st.airTicks >= 2 && st.airTicks <= 6
+                        && st.fallStartY > 0 && st.fallStartY - o.y > 4.0) {
+                    add(out, st, now, "NoFall", Verdict.SOFT, "落差=" + fmt(st.fallStartY - o.y)
+                            + " 空中帧=" + st.airTicks, SOFT_GAP_MS);
                 }
                 st.airTicks = 0; st.ascendTicks = 0; st.predictedVy = 0;
                 st.fallStartY = o.y;
@@ -135,14 +142,17 @@ public final class CheckSuite {
                 else st.stillAirTicks = 0;
                 // D048：只有「服务端预测应下落、客户端却报告垂直静止」才是反重力悬浮。
                 // 摔落/落地/边缘碰撞时 predictedVy 会被清零或客户端报 onGround，不再误判 Fly。
-                if (wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                if (!verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
                         && st.stillAirTicks > (int) (12 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "空中悬浮 " + st.stillAirTicks + " 帧", HARD_GAP_MS);
                 }
                 // Fly：持续上升（收紧后对 admin 组更严；原版跳跃上升段够不着 10 帧）
                 if (o.dy > 0 && Math.abs(o.dy - st.predictedVy) > 0.45) st.ascendTicks++;
                 else st.ascendTicks = 0;
-                if (wasMoving && st.jumpGraceTicks == 0 && st.ascendTicks > (int) (10 * moveTight)) {
+                // D049：上升异常必须是「服务端预测应下落、客户端却在上升」。
+                // 正常跳跃/药水/弹跳的上升段 predictedVy 为正或处于起跳宽限，不再误判。
+                if (!verticalExempt && wasMoving && st.jumpGraceTicks == 0 && st.predictedVy < -0.25
+                        && st.ascendTicks > (int) (10 * moveTight)) {
                     add(out, st, now, "Fly", Verdict.HARD, "持续上升 " + st.ascendTicks + " 帧", HARD_GAP_MS);
                 }
                 if (o.dy < 0 && st.fallStartY == 0) st.fallStartY = o.y;
@@ -158,7 +168,7 @@ public final class CheckSuite {
 
             // NoSlow：使用物品/潜行中仍高速（由 ENTITY_ACTION 置 intValue 标记）
             if (st.lastAnyMs != Long.MIN_VALUE && now - st.lastAnyMs < 200
-                    && horiz > 0.55 * moveTight) {
+                    && horiz > 0.55 * moveTight * scale) {
                 add(out, st, now, "NoSlow", Verdict.SOFT, "状态中位移=" + fmt(horiz), SOFT_GAP_MS);
             }
 
