@@ -137,9 +137,11 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
 
             String tag = a == PunishmentAction.BAN ? "封禁" : a == PunishmentAction.KICK ? "踢出"
                     : a == PunishmentAction.SETBACK ? "回拉" : "警告";
+            // D048：SOFT 不产生新案件，别挂上一次 HARD 的旧短码，避免看起来像「一直在封」
+            boolean showCode = f.verdict == Verdict.HARD && !code.isEmpty();
             String line = "[MCGE] " + tag + " " + name + " <- " + f.checkId
                     + " / " + f.verdict + " / " + f.detail
-                    + (code.isEmpty() ? "" : " / 案件 #" + code);
+                    + (showCode ? " / 案件 #" + code : "");
             if (a == PunishmentAction.BAN || a == PunishmentAction.KICK) plugin.getLogger().severe(line);
             else plugin.getLogger().warning(line);
             broadcast(line);
