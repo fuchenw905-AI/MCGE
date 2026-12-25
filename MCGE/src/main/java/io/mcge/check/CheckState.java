@@ -47,6 +47,7 @@ public final class CheckState {
     public int stillAirTicks;    // 连续垂直静止帧数
     public long lastMotionMs = Long.MIN_VALUE;  // 最近一次有效位移（区分 Fly 悬浮与登录插件冻结）
     public long lastInputMs = Long.MIN_VALUE;   // D047 最近一次玩家主动输入（活跃闸门）
+    public long lastDigMs = Long.MIN_VALUE;     // D048 最近一次挖掘包（挥手豁免上下文）
     public int frozenTicks;      // 连续完全静止帧数
 
     // 各动作滑窗
@@ -94,6 +95,7 @@ public final class CheckState {
         ascendTicks = 0; steadyAirTicks = 0; targetSwitches = 0;
         jumpGraceTicks = 0; stillAirTicks = 0;
         lastMotionMs = Long.MIN_VALUE; frozenTicks = 0; lastInputMs = Long.MIN_VALUE;
+        lastDigMs = Long.MIN_VALUE;
         posFrames.clear(); tickFrames.clear(); attacks.clear(); swings.clear(); clicks.clear();
         places.clear(); digs.clear(); windows.clear(); rotations.clear();
         lastReport.clear(); digOrder.reset(); placeOrder.reset();
