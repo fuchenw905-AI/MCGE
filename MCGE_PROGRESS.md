@@ -5,7 +5,7 @@
 ## 最终产物
 | 文件 | 大小 | 用途 |
 |---|---|---|
-| `dist/MCGE-2.0.0.jar` | 111431 字节 / 95 项 | 服务端插件 → `plugins/`（**D041 根因修复版**） |
+| `dist/MCGE-2.0.0.jar` | 114314 字节 / 96 项 | 服务端插件 → `plugins/`（**D043–D045 版**） |
 | `dist/mcge-attest-1.0.0.jar` | 15870 字节 | 1.21.11 Fabric 客户端 mod → `.minecraft/mods/` |
 | `MCGE_完整交付.zip` | 全套工程、文档、自检脚本、产物 | 归档 |
 
@@ -48,3 +48,13 @@ Actions 云端全绿；136 自测、86+54+58+48+66 静态自检全过；双端�
 - 20 秒截图是引导文案，真正证据是服务端 case 包
 - 阈值是首版保守值，需按 `/mcge status` 与误报反馈调
 - configuration 阶段挑战仍留 `TODO(实机核验)`，当前走 play 首帧
+
+
+## D043–D045 增量（2026-12-25，云端构建成功）
+- 真 OP 完全免检（L0 防火墙保留）；LP admin 组阈值 ×0.85 收紧 + 独立审计 `mcge-admin-audit.log`
+- 申诉群 QQ:630601224 写入 ban reason 第二行；举报免检目标回引导语
+- 修复正常跳跃误判 Fly（起跳初速 0.42 + 6 帧宽限 + 悬浮/上升门槛提高）
+- 修复正常挖掘误判 FastBreak（废掉 START→FINISH 包间隔判据）
+- AC 阈值接入 tight；补齐 D042 的 TICK_END / 包序放宽依赖
+- 验收：141 自测全过；B6 58 / B8 66 / B9 30 / GH 48 全过；密钥沿用旧值
+- 云端失败复盘：本地已改 Observation.java/PacketOrderGuard.java 未推 → CheckSuite 引用 TICK_END 编译失败；补齐后全绿
