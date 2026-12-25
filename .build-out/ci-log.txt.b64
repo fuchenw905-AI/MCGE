@@ -26,11 +26,11 @@ Cannot remap modifiers because it does not exist in any of the targets [] or the
 > Task :test NO-SOURCE
 > Task :validateAccessWidener NO-SOURCE
 > Task :check UP-TO-DATE
-> Task :remapSourcesJar
 > Task :remapJar
+> Task :dist
+> Task :remapSourcesJar
 > Task :assemble
 > Task :build
-> Task :dist
 
 [Incubating] Problems report is available at: file:///home/runner/work/MCGE/MCGE/MCGE-Client/build/reports/problems/problems-report.html
 
@@ -40,7 +40,7 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.8.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 57s
+BUILD SUCCESSFUL in 40s
 9 actionable tasks: 9 executed
 
 ===== /tmp/mcge-selftest.log =====
@@ -195,7 +195,7 @@ PASS 极短挖掘不再误判 FastBreak
 PASS 高频破坏 -> FastBreak HARD
 PASS 高频放置 -> Scaffold HARD
 PASS 传送重置状态
-PASS NoFall 大落差后落地 -> SOFT
+PASS NoFall 落差大但空中帧异常少 -> SOFT
 PASS VERIFIED 丢弃 SOFT 但保留 HARD
 PASS ESCALATED 收紧只作用于 Reach 距离
 PASS 穿墙攻击 -> Reach HARD
@@ -222,11 +222,15 @@ PASS 正常挖掘挥手不报 AC
 PASS 非挖掘高频挥手仍判 AC
 PASS 正常摔落零 Fly 结论
 PASS 反重力悬浮仍可判 Fly
+PASS 正常长摔落不报 NoFall
+PASS 速度药水 23 帧/s 不报 Timer
+PASS 速度药水水平位移不报 Speed/NoSlow
+PASS 垂直豁免下不报 Fly
 
-== B7 检测引擎: 44 passed, 0 failed ==
-== 合计: 153 passed, 0 failed ==
+== B7 检测引擎: 48 passed, 0 failed ==
+== 合计: 157 passed, 0 failed ==
 
-BUILD SUCCESSFUL in 31s
+BUILD SUCCESSFUL in 22s
 4 actionable tasks: 4 executed
 
 ===== /tmp/mcge-server.log =====
@@ -272,5 +276,5 @@ Daemon will be stopped at the end of the build
 > Task :build
 > Task :dist
 
-BUILD SUCCESSFUL in 26s
+BUILD SUCCESSFUL in 20s
 5 actionable tasks: 4 executed, 1 up-to-date
