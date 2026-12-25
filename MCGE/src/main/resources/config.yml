@@ -25,6 +25,11 @@ firewall:                     # B3 已实装
   ppsBreaker: 1500             # 1 秒滑窗包数，超阈值熔断
   nbtBytesPerSecond: 8388608   # 每秒累计 NBT 字节上限（合法撞车点靠累计速率放宽，不豁免）
 
+detect:                       # D046 登录插件冻结 / 入服宽限（误封修复）
+  graceMs: 15000              # 入服后 N 毫秒不跑检测，覆盖登录插件认证期
+  freezeFrames: 20            # 连续静止 N 帧视为被登录插件冻结，暂停检测直到出现有效位移
+  recentMotionMs: 4000        # Fly 悬浮/上升判据要求「近期动过」，纯冻结状态永不判
+
 report:                       # B4 已实装
   cooldownMs: 60000           # 每举报者冷却
   dedupMs: 600000             # 同一 (举报者, 目标) 去重窗口
