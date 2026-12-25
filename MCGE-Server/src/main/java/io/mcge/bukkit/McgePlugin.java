@@ -105,6 +105,33 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    /** D052：移动时即时同步头顶方块，避免每秒同步的空窗期误判顶头跑跳。 */
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(org.bukkit.event.player.PlayerMoveEvent e) {
+        dispatch.onHeadBlocked(e.getPlayer().getUniqueId(),
+                McgeDispatch.headBlocked(e.getPlayer()));
+    }
+
+    /** D052：自己发射风弹（含风弹实体）产生合法击退冲量。 */
+    @EventHandler(ignoreCancelled = true)
+    public void onLaunch(org.bukkit.event.entity.ProjectileLaunchEvent e) {
+        if (!e.getEntity().getType().name().contains("WIND_CHARGE")) return;
+        if (e.getEntity().getShooter() instanceof Player) {
+            dispatch.onImpulse(((Player) e.getEntity().getShooter()).getUniqueId());
+        }
+    }
+
+    /** D052：手持风弹右键（部分核心不触发 ProjectileLaunchEvent 的兜底）。 */
+    @EventHandler(ignoreCancelled = true)
+    public void onInteract(org.bukkit.event.player.PlayerInteractEvent e) {
+        org.bukkit.inventory.ItemStack it = e.getItem();
+        if (it != null && it.getType().name().contains("WIND_CHARGE")
+                && (e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_AIR
+                    || e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK)) {
+            dispatch.onImpulse(e.getPlayer().getUniqueId());
+        }
+    }
+
     @EventHandler
     public void onItemHeld(org.bukkit.event.player.PlayerItemHeldEvent e) {
         Bukkit.getScheduler().runTask(this, dispatch::syncPrivileges);
@@ -164,12 +191,19 @@ public final class McgePlugin extends JavaPlugin implements Listener {
         org.bukkit.Location eye = p.getEyeLocation();
         org.bukkit.Location center = b.getLocation().add(0.5, 0.5, 0.5);
         double dist = eye.distance(center);
-        if (dist <= 1.5) return false;   // 贴身不判，避免自遮挡误报
+        // D052：贴身/近身交互（贴墙挖、跳搭脚下放置）射线极易命中相邻方块的碰撞箱，
+        // 属于自遮挡而非隔墙，3 格内一律不判。
+        if (dist <= 3.0) return false;
         org.bukkit.util.Vector dir = center.toVector().subtract(eye.toVector()).normalize();
         org.bukkit.util.RayTraceResult hit = p.getWorld().rayTraceBlocks(eye, dir, dist);
-        if (hit == null || hit.getHitBlock() == null) return false;
+        if (hit == null || hit.getHitBlock() == null || hit.getHitPosition() == null) return false;
         org.bukkit.block.Block h = hit.getHitBlock();
-        return !(h.getX() == b.getX() && h.getY() == b.getY() && h.getZ() == b.getZ());
+        if (h.getX() == b.getX() && h.getY() == b.getY() && h.getZ() == b.getZ()) return false;
+        // 斜角边缘/相邻方块命中：射线擦到了目标旁边的方块，不是真隔墙
+        if (Math.max(Math.abs(h.getX() - b.getX()),
+                Math.max(Math.abs(h.getY() - b.getY()), Math.abs(h.getZ() - b.getZ()))) <= 1) return false;
+        // 命中点必须明显早于目标方块，才说明中间确实隔了一层墙
+        return hit.getHitPosition().distance(eye.toVector()) < dist - 1.0;
     }
 
     /** 传送重置检测状态，避免合法瞬移被判 Blink / Speed。 */
