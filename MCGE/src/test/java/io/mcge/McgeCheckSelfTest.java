@@ -574,6 +574,45 @@ public final class McgeCheckSelfTest {
             return has(suite.evaluate(s, Observation.attack(T + 2000, 4.8, 0, 7)), "Reach", Verdict.HARD);
         });
 
+        // ---- D051 回归：鞘翅滑翔 / 烟花火箭推进 ----
+        test("烟花鞘翅高速飞行零结论", () -> {
+            PlayerSession s = s();
+            s.setGliding(true, T);
+            for (int i = 0; i < 20; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, (i + 1) * 1.6, 70 + i * 0.4, 0, 1.6, 0.4, 0, false)))
+                    if (f.checkId.equals("Fly") || f.checkId.equals("Speed")
+                            || f.checkId.equals("Timer") || f.checkId.equals("NoFall")
+                            || f.checkId.equals("NoSlow") || f.checkId.equals("Blink")) return false;
+            }
+            return true;
+        });
+
+        test("鞘翅滑翔悬停零结论", () -> {
+            PlayerSession s = s();
+            s.setGliding(true, T);
+            for (int i = 0; i < 30; i++) {
+                List<Finding> fs = suite.evaluate(s,
+                        move(T + i * 50L, 0, 80, 0, 0, 0, 0, false));
+                if (!none(fs)) return false;
+            }
+            return true;
+        });
+
+        test("退出滑翔 2s 后恢复检测", () -> {
+            PlayerSession s = s();
+            s.setGliding(true, T);
+            s.setGliding(false, T);
+            if (!s.glideActive(T + 1000) || s.glideActive(T + 2500)) return false;
+            return has(suite.evaluate(s, Observation.attack(T + 2500, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
+        test("鞘翅滑翔不豁免 Reach", () -> {
+            PlayerSession s = s();
+            s.setGliding(true, T);
+            return has(suite.evaluate(s, Observation.attack(T, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
         return new int[]{pass, fail};
     }
