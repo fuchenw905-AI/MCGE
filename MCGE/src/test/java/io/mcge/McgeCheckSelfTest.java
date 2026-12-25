@@ -196,12 +196,12 @@ public final class McgeCheckSelfTest {
             return none(suite.evaluate(s, move(T + 20, 20, 64, 0, 0, 0, 0, true)));
         });
 
-        test("NoFall 大落差后落地 -> SOFT", () -> {
+        test("NoFall 落差大但空中帧异常少 -> SOFT", () -> {
             PlayerSession s = s();
-            for (int i = 0; i < 8; i++) {
-                suite.evaluate(s, move(T + i * 50L, 0, 64 - i, 0, 0, -1, 0, false));
-            }
-            return has(suite.evaluate(s, move(T + 400, 0, 56, 0, 0, -1, 0, true)), "NoFall", Verdict.SOFT);
+            suite.evaluate(s, move(T, 0, 64, 0, 0, 0, 0, true));
+            for (int i = 0; i < 2; i++)
+                suite.evaluate(s, move(T + 50 + i * 50L, 0, 64 - 3 * (i + 1), 0, 0, -3, 0, false));
+            return has(suite.evaluate(s, move(T + 150, 0, 58, 0, 0, -3, 0, true)), "NoFall", Verdict.SOFT);
         });
 
         test("VERIFIED 丢弃 SOFT 但保留 HARD", () -> {
@@ -472,6 +472,50 @@ public final class McgeCheckSelfTest {
                     if (f.checkId.equals("Fly") && f.verdict == Verdict.HARD) hit = true;
             }
             return hit;
+        });
+
+        // ---- D049 回归：药水 / 正常摔落 / 正常跳帧率 ----
+        test("正常长摔落不报 NoFall", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 10; i++) {
+                for (Finding f : suite.evaluate(s, move(T + i * 50L, 0, 64 - i, 0, 0, -1, 0, false)))
+                    if (f.checkId.equals("NoFall")) return false;
+            }
+            for (Finding f : suite.evaluate(s, move(T + 550, 0, 54, 0, 0, -1, 0, true)))
+                if (f.checkId.equals("NoFall")) return false;
+            return true;
+        });
+
+        test("速度药水 23 帧/s 不报 Timer", () -> {
+            PlayerSession s = s(); s.adminTight(true); s.movementScale(1.4);
+            for (int i = 0; i < 25; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 43L, i * 0.4, 64, 0, 0.4, 0, 0, true)))
+                    if (f.checkId.equals("Timer")) return false;
+            }
+            return true;
+        });
+
+        test("速度药水水平位移不报 Speed/NoSlow", () -> {
+            PlayerSession s = s(); s.movementScale(1.4);
+            suite.evaluate(s, Observation.simple(Observation.Kind.ENTITY_ACTION, T, 0, null));
+            for (int i = 0; i < 10; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, i * 0.5, 64, 0, 0.5, 0, 0, true))) {
+                    if (f.checkId.equals("Speed") || f.checkId.equals("NoSlow")) return false;
+                }
+            }
+            return true;
+        });
+
+        test("垂直豁免下不报 Fly", () -> {
+            PlayerSession s = s(); s.verticalExempt(true);
+            for (int i = 0; i < 20; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, 0, 64 + i * 0.5, 0, 0, 0.5, 0, false)))
+                    if (f.checkId.equals("Fly")) return false;
+            }
+            return true;
         });
 
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
