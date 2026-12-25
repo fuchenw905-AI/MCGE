@@ -99,6 +99,24 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
             boolean op = p.isOp();
             s.exempt(op);
             s.adminTight(!op && p.hasPermission("mcge.admin"));
+            // D049：速度药水每级 +20% 移速（原版 vanilla 修饰）。
+            // 只放宽位移类判据，不影响 Reach/KillAura/AC 等输入类检测。
+            double scale = 1.0;
+            boolean verticalExempt = false;
+            for (org.bukkit.potion.PotionEffect e : p.getActivePotionEffects()) {
+                org.bukkit.potion.PotionEffectType t = e.getType();
+                if (t.equals(org.bukkit.potion.PotionEffectType.SPEED)) {
+                    scale = Math.max(scale, 1.0 + 0.2 * (e.getAmplifier() + 1));
+                } else if (t.equals(org.bukkit.potion.PotionEffectType.SLOW_FALLING)
+                        || t.equals(org.bukkit.potion.PotionEffectType.LEVITATION)) {
+                    verticalExempt = true;
+                }
+            }
+            if (p.getAllowFlight() || p.isFlying()
+                    || p.getGameMode() == org.bukkit.GameMode.CREATIVE
+                    || p.getGameMode() == org.bukkit.GameMode.SPECTATOR) verticalExempt = true;
+            s.movementScale(scale);
+            s.verticalExempt(verticalExempt);
         }
     }
 
