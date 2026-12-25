@@ -613,6 +613,53 @@ public final class McgeCheckSelfTest {
             return has(suite.evaluate(s, Observation.attack(T, 4.8, 0, 7)), "Reach", Verdict.HARD);
         });
 
+        // ---- D052 回归：顶头跑跳 / 风弹 / 跳搭 ----
+        test("顶头跑跳零结论", () -> {
+            PlayerSession s = s(); s.headBlocked(true);
+            for (int i = 0; i < 20; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, (i + 1) * 0.3, 64, 0, 0.3, 0, 0, false)))
+                    if (f.checkId.equals("Fly") || f.checkId.equals("Speed") || f.checkId.equals("NoFall")) return false;
+            }
+            return true;
+        });
+
+        test("风弹冲量零结论", () -> {
+            PlayerSession s = s(); s.noteImpulse(T);
+            for (int i = 0; i < 12; i++) {
+                for (Finding f : suite.evaluate(s,
+                        move(T + i * 50L, (i + 1) * 0.8, 64 + (i + 1) * 0.6, 0, 0.8, 0.6, 0, false)))
+                    if (f.checkId.equals("Fly") || f.checkId.equals("Speed") || f.checkId.equals("Timer")) return false;
+            }
+            return true;
+        });
+
+        test("风弹窗口过期恢复检测", () -> {
+            PlayerSession s = s(); s.noteImpulse(T);
+            return has(suite.evaluate(s, Observation.attack(T + 2000, 4.8, 0, 7)), "Reach", Verdict.HARD);
+        });
+
+        test("跳搭速率不报 Scaffold", () -> {
+            PlayerSession s = s();
+            for (int i = 0; i < 9; i++) {
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.PLACE, T + i * 120L, 0, null)))
+                    if (f.checkId.equals("Scaffold")) return false;
+            }
+            return true;
+        });
+
+        test("极端放置速率仍报 Scaffold HARD", () -> {
+            PlayerSession s = s();
+            boolean hit = false;
+            for (int i = 0; i < 25; i++) {
+                for (Finding f : suite.evaluate(s,
+                        Observation.simple(Observation.Kind.PLACE, T + i * 30L, 0, null)))
+                    if (f.checkId.equals("Scaffold") && f.verdict == Verdict.HARD) hit = true;
+            }
+            return hit;
+        });
+
         System.out.println("\n== B7 检测引擎: " + pass + " passed, " + fail + " failed ==");
         return new int[]{pass, fail};
     }
