@@ -47,6 +47,10 @@ public final class PlayerSession {
     private volatile boolean gliding;
     /** D051：退出滑翔后的惯性宽限截止，覆盖烟花余速与落地前的高速帧。 */
     private volatile long glideUntilMs;
+    /** D052：主线程同步「头顶有实心方块」，顶头跑跳时 dy 被截断不再判 Fly/NoFall。 */
+    private volatile boolean headBlocked;
+    /** D052：风弹等合法瞬时冲量的豁免截止。 */
+    private volatile long impulseUntilMs;
 
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
@@ -88,6 +92,10 @@ public final class PlayerSession {
         this.gliding = v;
         if (!v) this.glideUntilMs = now + 2000L;
     }
+    public boolean isHeadBlocked() { return headBlocked; }
+    public void headBlocked(boolean v) { this.headBlocked = v; }
+    public boolean impulseActive(long now) { return now < impulseUntilMs; }
+    public void noteImpulse(long now) { this.impulseUntilMs = now + 1500L; }
     public boolean isVerticalExempt() { return verticalExempt; }
     public void verticalExempt(boolean v) { this.verticalExempt = v; }
     public boolean isFrozenExempt() { return frozenExempt; }
