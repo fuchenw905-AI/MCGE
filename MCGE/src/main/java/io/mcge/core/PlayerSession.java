@@ -35,6 +35,10 @@ public final class PlayerSession {
     private volatile long detectResumeAtMs;
     /** D046：连续静止被判定为「登录插件冻结」，暂停检测直到出现有效位移。 */
     private volatile boolean frozenExempt;
+    /** D049：主线程同步的移动速度倍率（速度药水/属性修饰），网络线程只读。 */
+    private volatile double movementScale = 1.0;
+    /** D049：创造/旁观/允许飞行/缓降/漂浮/鞘翅等合法垂直运动，跳过 Fly/NoFall 判据。 */
+    private volatile boolean verticalExempt;
 
     public PlayerSession(McgeConfig cfg, UUID uuid, String sessionId) {
         this.cfg = cfg;
@@ -65,6 +69,10 @@ public final class PlayerSession {
 
     public long detectResumeAtMs() { return detectResumeAtMs; }
     public void pauseUntil(long t) { this.detectResumeAtMs = t; }
+    public double movementScale() { return movementScale; }
+    public void movementScale(double v) { this.movementScale = v; }
+    public boolean isVerticalExempt() { return verticalExempt; }
+    public void verticalExempt(boolean v) { this.verticalExempt = v; }
     public boolean isFrozenExempt() { return frozenExempt; }
     public void frozenExempt(boolean v) { this.frozenExempt = v; }
 
