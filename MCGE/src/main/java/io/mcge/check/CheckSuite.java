@@ -34,7 +34,7 @@ public final class CheckSuite {
     // D050：1.21.11 矛的合法攻击距离约 4.5 格（剑 3 格），旧阈值 3.25/4.5 会误判
     private static final double SPEAR_REACH_SOFT = 5.0, SPEAR_REACH_HARD = 6.0;
     private static final int KA_CPS_SOFT = 12, KA_CPS_HARD = 18;
-    private static final int PLACE_SOFT = 8, PLACE_HARD = 14;
+    private static final int PLACE_HARD = 18;   // D052：跳搭正常可达 8/s，阈值抬到外挂级
     private static final int DIG_NUKER = 25;
     private static final long SOFT_GAP_MS = 4000L, HARD_GAP_MS = 1500L;
     /** LP admin 权限组：阈值收紧系数（与 ESCALATED 的 0.82 可叠加）。 */
@@ -66,7 +66,10 @@ public final class CheckSuite {
         // D051：鞘翅滑翔 / 烟花火箭推进是 1.11.1 起的合法高速飞行，
         // 烟花推进期间水平与垂直速度都远超常规阈值，位移/垂直类判据整体暂停。
         // 退出滑翔后保留 2s 惯性宽限；Reach/KillAura/AC/穿墙/L0 不豁免。
-        boolean motionExempt = spear || s.glideActive(now);
+        // D052：顶头跑跳（dy 被头顶方块截断）与风弹冲量同属合法垂直/水平异常，
+        // 与长矛突进、鞘翅滑翔合并进同一位移豁免；Reach 仍只按 spear 放宽。
+        boolean motionExempt = spear || s.glideActive(now)
+                || s.isHeadBlocked() || s.impulseActive(now);
         List<Finding> out = new ArrayList<>(3);
         double motion = Math.abs(o.dx) + Math.abs(o.dy) + Math.abs(o.dz);
 
@@ -272,8 +275,9 @@ public final class CheckSuite {
         } else if (o.kind == Observation.Kind.DIG_FINISH) {
             st.lastDigMs = now;
             // 穿墙破坏：服务端视线被阻挡
+            // D052：blocked 由主线程 blockOccluded 严格判定（贴身/相邻方块/边缘命中已排除）
             if (o.blocked) {
-                add(out, st, now, "FastBreak", Verdict.SOFT, "穿墙破坏（视线被阻挡）", SOFT_GAP_MS);
+                add(out, st, now, "FastBreak", Verdict.SOFT, "穿墙破坏（隔墙射线命中）", SOFT_GAP_MS);
             }
             // 主线程 BlockBreakEvent 也会送 DIG_FINISH：按真实破坏频率判 Nuker
             st.digs.add(now);
@@ -295,13 +299,12 @@ public final class CheckSuite {
             st.places.add(now);
             // 穿墙放置：服务端视线被阻挡
             if (o.blocked) {
-                add(out, st, now, "Scaffold", Verdict.SOFT, "穿墙放置（视线被阻挡）", SOFT_GAP_MS);
+                add(out, st, now, "Scaffold", Verdict.SOFT, "穿墙放置（隔墙射线命中）", SOFT_GAP_MS);
             }
             int rate = st.places.within(now, 1000);
             if (rate > PLACE_HARD) add(out, st, now, "Scaffold", Verdict.HARD, "放置/s=" + rate, HARD_GAP_MS);
-            else if (rate > PLACE_SOFT * moveTight && st.airTicks > 2) {
-                add(out, st, now, "Scaffold", Verdict.SOFT, "空中放置/s=" + rate, SOFT_GAP_MS);
-            }
+            // D052：原「空中放置/s > 8」正好抓正常跳搭/搭路（原版速搭常规技巧），已删除。
+            // Scaffold 只保留接近外挂级别的极端放置速率与服务端自证的穿墙视线判定。
             st.lastPlaceMs = now;
             st.lastPlaceX = o.x; st.lastPlaceY = o.y; st.lastPlaceZ = o.z;
         }
