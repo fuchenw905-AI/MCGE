@@ -119,6 +119,8 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
             s.verticalExempt(verticalExempt);
             // D051：鞘翅滑翔状态每秒兜底同步（事件会即时同步，这里防漏）
             s.setGliding(p.isGliding(), System.currentTimeMillis());
+            // D052：头顶实心方块（顶头跑跳时客户端 dy 被截断，不是 Fly 挂）
+            s.headBlocked(headBlocked(p));
             // D050：只按材质名判断，不引用可能随版本变动的具体枚举常量
             boolean spear = holdsSpear(p.getInventory().getItemInMainHand())
                     || holdsSpear(p.getInventory().getItemInOffHand());
@@ -126,6 +128,25 @@ public final class McgeDispatch implements McgePacketListener.SessionResolver, C
             // 按住右键蓄力(charge)期间持续刷新窗口，避免长按中的 NoSlow 误报
             if (spear && p.isHandRaised()) s.noteSpearAction(System.currentTimeMillis());
         }
+    }
+
+    /** D052：眼位上方与头顶格是否有实心方块；PlayerMoveEvent 也会即时调用。 */
+    static boolean headBlocked(Player p) {
+        org.bukkit.Location l = p.getLocation();
+        return l.clone().add(0, 1.8, 0).getBlock().getType().isSolid()
+                || l.clone().add(0, 2.0, 0).getBlock().getType().isSolid()
+                || p.getEyeLocation().add(0, 0.3, 0).getBlock().getType().isSolid();
+    }
+
+    public void onHeadBlocked(UUID uuid, boolean v) {
+        PlayerSession s = registry.byUuid(uuid);
+        if (s != null) s.headBlocked(v);
+    }
+
+    /** D052：风弹等合法瞬时冲量。 */
+    public void onImpulse(UUID uuid) {
+        PlayerSession s = registry.byUuid(uuid);
+        if (s != null) s.noteImpulse(System.currentTimeMillis());
     }
 
     private static boolean holdsSpear(org.bukkit.inventory.ItemStack it) {
