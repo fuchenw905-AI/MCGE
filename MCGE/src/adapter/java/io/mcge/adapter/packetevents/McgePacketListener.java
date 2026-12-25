@@ -147,6 +147,7 @@ public final class McgePacketListener implements PacketListener {
             if (s == null) return;                 // session 不可用
             sessions.put(user, s);
             stats.boundSessions.incrementAndGet();
+            s.pauseUntil(System.currentTimeMillis() + cfg.detect().graceMs());
             if (s.isExempt()) return;              // 真 OP：跳过信誉挑战（L0 防火墙仍保留）
             stats.challenges.incrementAndGet();
             dispatch.sendChallenge(s, attestation.issue(s, AttestationProtocol.PHASE_PLAY_RETRY));
@@ -225,9 +226,7 @@ public final class McgePacketListener implements PacketListener {
             WrapperPlayClientPlayerDigging w = new WrapperPlayClientPlayerDigging(event);
             if (!s.checkState().digOrder.accept(w.getSequence())) {
                 stats.orderCancelled.incrementAndGet();
-                stats.cancelled.incrementAndGet();
-                event.setCancelled(true);
-                return;
+                // D046：包序异常只计数不丢包，避免登录插件/重连期间误丢正常破坏包
             }
             String a = String.valueOf(w.getAction());
             Observation.Kind k = a.contains("START") ? Observation.Kind.DIG_START
@@ -244,9 +243,7 @@ public final class McgePacketListener implements PacketListener {
             WrapperPlayClientPlayerBlockPlacement w = new WrapperPlayClientPlayerBlockPlacement(event);
             if (!s.checkState().placeOrder.accept(w.getSequence())) {
                 stats.orderCancelled.incrementAndGet();
-                stats.cancelled.incrementAndGet();
-                event.setCancelled(true);
-                return;
+                // D046：同上，只计数不丢包
             }
             stats.observations.incrementAndGet();
             sinkCancel = checkSink.onObservation(s, Observation.simple(Observation.Kind.PLACE, now, w.getSequence(), null));
